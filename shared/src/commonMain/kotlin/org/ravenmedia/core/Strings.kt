@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.ravenmedia.core
+
+enum class Label(val en: String, val zh: String) {
+    DOWNLOAD("Download", "下载"), DOWNLOAD_SETTINGS("Download settings", "下载设置"), QUALITY("Quality", "画质"),
+    ARTWORK("Video cover", "视频封面"), EXPAND("Expand", "展开"), COLLAPSE("Collapse", "收起"),
+    HOME("Home", "首页"), TASKS("Downloads", "下载"), HISTORY("History", "历史"), CONVERT("Convert", "转换"),
+    PRIVACY("Local diagnostics", "本地诊断"), ERRORS("Errors only", "仅错误"), ALL_EVENTS("All stages", "全部阶段"),
+    EXPORT_LOG("Export log", "导出日志"), SAVE_LOG("Save as TXT", "保存为 TXT"),
+    LOG_PREVIEW("Log preview", "日志预览"), CLOSE_LOG("Close", "关闭"),
+    LOG_NOTICE("Only the preview is exported. Credentials and query values are excluded.", "仅导出预览内容，不含凭据和查询参数值。"),
+    LOG_TRACE("Detailed request log", "详细请求日志"),
+    LOG_TRACE_INFO("Record up to 64 requests per task, including domains and masked paths. Turns off when the app process exits.", "每个任务最多记录 64 次请求，包含域名和脱敏路径。应用进程结束后自动关闭。"),
+    LOG_ADDRESSES("Include masked request URLs", "附加脱敏请求地址"),
+    LOG_TRACE_RETRY("Retry with request log", "记录详细请求并重试"),
+    LOG_LOCAL_IP("Include current device and proxy IPs", "附加当前本机和代理 IP"),
+    LOG_IP_FAILED("Could not read local IPs. Uncheck to export without them.", "无法读取本机 IP，可取消勾选后导出。"),
+    LOG_SAVED("Log saved", "日志已保存"), LOG_COPIED("Log copied", "日志已复制"),
+    LOG_SAVE_FAILED("Could not save the log. Choose a new file or folder.", "日志保存失败，请更换文件名或保存位置。"),
+    LOG_SAVING("Saving…", "正在保存…"),
+    REPORT("Preview recent events", "预览最近记录"), COPY("Copy preview", "复制预览"),
+    NO_EVENTS("No matching events", "暂无匹配记录"), CLEAR_LOGS("Clear local events", "清除本地日志"),
+    LOG_POLICY("Up to 64 events per task. Older events are pruned after 14 days on startup. Nothing is uploaded.", "每项任务最多 64 条，启动时清理 14 天前的事件。不会自动上传。"),
+    CHECK("Verify files", "校验文件"), VERIFIED("Files verified", "文件校验通过"),
+    SIZE_ONLY("Size matches. No saved checksum.", "文件大小一致，旧记录无校验值。"),
+    MISSING("File missing or inaccessible", "文件缺失或无法读取"), CHANGED("File changed", "文件已改变"),
+    CHECKING("Verifying files…", "正在校验文件…"),
+    EXIT("Exit", "退出"), TRAY("Keep running in the notification area on close", "关闭窗口后在托盘继续运行"),
+    COMPLETION("Notify when tasks finish", "任务完成时通知"),
+    INTERRUPT("Exiting will stop active tasks. Resume them manually next time. Exit?", "退出将中断当前任务，下次启动后可手动继续。确定退出？"),
+    SETTINGS("Settings", "设置"), MENU("Navigation", "导航"), PASTE("Paste", "粘贴"),
+    QUICK("Quick download", "快速下载"), DETAILS("Configure", "详细配置"), ADD("Download", "开始下载"),
+    LINK("Paste links or shared text", "粘贴链接或分享文字"), RECENT("Recent downloads", "最近下载"),
+    EMPTY("No downloads yet", "暂无下载任务"), OPEN("Open", "打开"), FOLDER("Show in folder", "打开所在目录"),
+    REMOVE("Remove record", "移除记录"), PAUSE("Pause", "暂停"), RESUME("Resume", "继续"),
+    RETRY("Retry", "重试"), CANCEL("Cancel", "取消"), CLEAR("Clear", "清空"),
+    BEST("Best", "最高画质"), BALANCED("Up to 1080p", "最高 1080p"), COMPACT("Up to 720p", "最高 720p"),
+    DATA_SAVER("Up to 480p", "最高 480p"), AUDIO("Audio only", "仅音频"), ASK("Ask", "询问"),
+    PRESETS("Site presets", "网站预设"), FILE_NAME("Filename template", "文件名模板"),
+    ADVANCED("Advanced options", "高级参数"), APPLY("Apply", "应用"),
+    OPTIONS_ERROR("Invalid or conflicting option", "参数无效或冲突"),
+    AUTO("Automatic", "自动"), SOURCE("Source", "保留原格式"), STREAM("Media stream", "媒体流"),
+    GIF("Animated GIF", "GIF 动图"), CHOOSE("Choose media", "选择媒体"),
+    UNKNOWN("Media type unknown. Choose GIF for an animation.", "媒体类型未知。如需动图，请选择 GIF。"),
+    LOCAL("Convert a local media file", "转换本地媒体文件"), ENCODER("H.264 encoder", "H.264 编码器"),
+    LOOPS("Loops (0 = infinite)", "循环次数（0 为无限循环）"), DITHER("Dithering", "抖动"),
+    FALLBACK("Hardware encoding failed. Used CPU.", "硬件编码失败，已使用 CPU。"),
+    DYNAMIC("Dynamic color", "系统动态取色"), DARK("Dark", "深色"), LIGHT("Light", "浅色"),
+    SYSTEM("System", "跟随系统"), LANGUAGE("Language", "语言"), APPEARANCE("Appearance", "外观"),
+    LOCATION("Save to", "保存目录"), MOTION("Reduce motion", "减少动效"), ERROR("Operation failed", "操作失败"),
+    CHOOSE_ONE("Configure one link at a time.", "请逐条配置链接。"),
+    SIZE("Width in pixels", "宽度（像素）"), FPS("Frames per second", "帧率"), COLORS("Colors", "颜色数"),
+    KEEP("Keep source", "保留源文件"), GROUP("Select an item", "选择条目"), BACK("Back", "返回"),
+    SELECT_PAGE("Select page", "选择本页"), SELECTED("Download selected", "下载所选"),
+    NEXT("Next page", "下一页"), PREVIOUS("Previous page", "上一页"),
+    PREVIEW("Output", "输出格式"), SHARE("Share", "分享"), LIMIT("First 50 entries", "仅显示前 50 项"),
+    USE_DEFAULTS("Download when ready", "解析完成后按默认设置下载"),
+    REVOKE_DEFAULTS("Cancel automatic download", "撤销自动下载"),
+    SERVICE("Download progress", "下载进度"), ACTIVE("Download in progress", "正在处理下载任务"),
+    NOTIFY("Allow notifications to follow background downloads.", "允许通知后可查看后台下载进度。")
+}
+
+class Strings(private val chinese: Boolean) {
+    val appName get() = "Levia"
+    operator fun get(label: Label) = if (chinese) label.zh else label.en
+
+    fun stage(stage: Stage) = when (stage) {
+        Stage.QUEUED -> choose("Queued", "等待中")
+        Stage.RESOLVING -> choose("Resolving", "解析中")
+        Stage.READY -> choose("Ready", "已就绪")
+        Stage.DOWNLOADING -> choose("Downloading", "下载中")
+        Stage.MERGING -> choose("Merging", "合并中")
+        Stage.CONVERTING -> choose("Converting", "转换中")
+        Stage.FINALIZING -> choose("Saving", "保存中")
+        Stage.PAUSING -> choose("Pausing", "正在暂停")
+        Stage.PAUSED -> choose("Paused", "已暂停")
+        Stage.CANCELING -> choose("Canceling", "正在取消")
+        Stage.CANCELED -> choose("Canceled", "已取消")
+        Stage.COMPLETED -> choose("Completed", "已完成")
+        Stage.FAILED -> choose("Failed", "失败")
+        Stage.RETRY_WAIT -> choose("Retrying", "等待重试")
+    }
+
+    fun error(code: FailureCode) = when (code) {
+        FailureCode.INVALID_LINK -> choose("No supported link found", "未找到支持的链接")
+        FailureCode.VPN_ROUTE -> choose("Virtual address outside a verified VPN route. Check that the VPN includes Levia.", "虚拟地址未匹配系统 VPN 路由，请检查 VPN 是否包含 Levia。")
+        FailureCode.SYSTEM_PROXY -> choose("Cannot use the current system proxy. Check VPN and proxy settings.", "当前系统代理不可用，请检查 VPN 和系统代理设置。")
+        FailureCode.TLS -> choose("Secure connection failed (TLS). Check the network, proxy and clock.", "安全连接失败（TLS），请检查网络、代理和系统时间。")
+        FailureCode.PRIVATE_NETWORK -> choose("Network route unavailable or blocked", "网络路径不可用或已被阻止")
+        FailureCode.COMPONENT_UNAVAILABLE -> choose("Media engine unavailable", "媒体组件不可用")
+        FailureCode.NETWORK -> choose("Network error", "网络错误")
+        FailureCode.UNAVAILABLE -> choose("Media unavailable or access restricted", "媒体不可用或访问受限")
+        FailureCode.SELECTION -> choose("Select an item or stream in Configure", "请在详细配置中重新选择条目或媒体流")
+        FailureCode.UNSUPPORTED -> choose("Unsupported format", "不支持此格式")
+        FailureCode.STORAGE -> choose("File access failed", "文件访问失败")
+        FailureCode.PROCESS -> choose("Media processing failed", "媒体处理失败")
+        FailureCode.VERIFICATION -> choose("Media verification failed", "媒体验证失败")
+        FailureCode.CLEANUP -> choose("Could not remove temporary files", "无法清理临时文件")
+        FailureCode.INTERRUPTED -> choose("Interrupted", "任务中断")
+    }
+
+    private fun choose(en: String, zh: String) = if (chinese) zh else en
+}
+
+fun TaskState.label(): String = artifacts.firstOrNull()?.name ?: "${spec.source.website}   ${spec.created.localFileBase}"
+
+fun TaskState.metrics(): String {
+    val data = progress ?: return ""
+    return buildString {
+        data.fraction?.let { append("  ${(it * 100).toInt()}%") }
+        data.bytes?.let { append("  ${it / 1024} KiB") }
+        data.bytesPerSecond?.let { append("  ${it / 1024} KiB/s") }
+        data.secondsRemaining?.let { append("  ETA ${it}s") }
+    }
+}
+
+fun MediaStream.description() = listOfNotNull(
+    id, extension, height?.let { "${it}p" }, fps?.let { "$it fps" }, videoCodec?.takeUnless { it == "none" },
+    audioCodec?.takeUnless { it == "none" }, language, sizeEstimate?.let { "${it / 1024} KiB" },
+).joinToString("  ·  ")

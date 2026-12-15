@@ -1,0 +1,8 @@
+/.gradle/
+/.kotlin/
+**/build/
+/local.properties
+/.raven-dev/
+*.jks
+*.keystore
+hs_err_pid*.log

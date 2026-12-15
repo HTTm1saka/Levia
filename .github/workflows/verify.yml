@@ -1,0 +1,62 @@
+name: Verify Levia
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17.0.12+7'
+      - name: Prepare SDK
+        run: |
+          & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Prepare local media tools
+        run: ./scripts/Prepare-Windows.ps1
+      - name: Check engine safety and media classification
+        run: ./.raven-dev/python/python.exe -B fixtures/test_engine.py -v
+      - name: Run shared tests and real Windows media integration
+        run: ./gradlew.bat :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test
+      - name: Build both clients and run Android lint
+        run: ./gradlew.bat :windowsApp:createDistributable :androidApp:assembleDebug :androidApp:lintDebug
+      - name: Launch packaged application
+        run: ./scripts/Test-Windows.ps1
+
+  api31:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17.0.12+7'
+      - name: Prepare Android SDK and emulator access
+        run: |
+          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Run device tests on Android 12 x86_64
+        uses: reactivecircus/android-emulator-runner@324029e2f414c084d8b15ba075288885e74aef9c
+        with:
+          api-level: 31
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            bash ./gradlew :androidApp:connectedDebugAndroidTest -PemulatorTest -PdeviceSuite
+            bash ./gradlew :androidApp:connectedDebugAndroidTest -PemulatorTest -PdeviceSuite -Pcompact
+

@@ -1,0 +1,15 @@
+# Only for the independent instrumentation APK's calls into its target.
+-keep class androidx.tracing.** { *; }
+-keep class org.ravenmedia.android.SystemRoute { *; }
+-keep class org.ravenmedia.android.NetworkSnapshot { *; }
+-keep class org.ravenmedia.android.DiagnosticsFormKt { *; }
+-keep class org.ravenmedia.android.LogText { *; }
+-keep class org.ravenmedia.android.AndroidTasks { *; }
+-keep class org.ravenmedia.android.AndroidStorageKt { *; }
+-keep class org.ravenmedia.android.AndroidProtection { *; }
+-keep class org.ravenmedia.android.AndroidFiles { *; }
+-keep class org.ravenmedia.android.MainActivity { *; }
+-keep class org.ravenmedia.core.** { *; }
+-keep class org.ravenmedia.local.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-keep class kotlin.** { *; }

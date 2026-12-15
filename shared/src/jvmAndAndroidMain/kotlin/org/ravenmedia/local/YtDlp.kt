@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.ravenmedia.local
+
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import org.ravenmedia.core.FailureCode
+import org.ravenmedia.core.EngineSettings
+import org.ravenmedia.core.EngineOption
+import org.ravenmedia.core.MediaItem
+import org.ravenmedia.core.NetworkDetail
+import org.ravenmedia.core.RequestTrace
+import org.ravenmedia.core.Stage
+import org.ravenmedia.core.MediaKind
+import org.ravenmedia.core.MediaStream
+import org.ravenmedia.core.MediaType
+import org.ravenmedia.core.Progress
+import org.ravenmedia.core.RavenException
+import org.ravenmedia.core.SourceLink
+import org.ravenmedia.core.Website
+
+class YtDlp(private val components: LocalComponents, private val settings: EngineSettings = EngineSettings(),
+            private val trace: ((RequestTrace) -> Unit)? = null) {
+    private val runs = java.util.concurrent.atomic.AtomicInteger()
+    suspend fun version(directory: Path): String =
+        invoke("version", directory, emptyList()).jsonPrimitive.content
+
+    suspend fun resolve(link: SourceLink, directory: Path, index: Int? = null, offset: Int = 0): MediaItem {
+        val arguments = listOf(link.url, "--offset", offset.toString()) + if (index == null) emptyList() else listOf("--index", index.toString())
+        return invoke("resolve", directory, arguments).jsonObject.toMedia(link.website)
+    }
+
+    // Ask Kotlin to select formats from the same extraction that will do the transfer.
+    // The child retains signed stream URLs and headers only in memory.
+    suspend fun acquire(link: SourceLink, workspace: Path, index: Int?,
+                        select: suspend (MediaItem) -> List<MediaStream>, preview: Boolean = false,
+                        progress: (Progress) -> Unit): List<Path> {
+        val selected = AtomicReference<List<MediaStream>>()
+        val args = listOf(link.url) + (if (index == null) emptyList() else listOf("--index", index.toString())) +
+            (components.aria2c?.let { listOf("--aria2c", it.toString()) } ?: emptyList()) +
+            (if (preview) listOf("--preview") else emptyList())
+        invoke("acquire", workspace, args, progress) { data ->
+            val formats = select(Json.parseToJsonElement(data).jsonObject.toMedia(link.website))
+            if (!selected.compareAndSet(null, formats)) throw RavenException(FailureCode.PROCESS)
+            Json.encodeToString(formats.map { it.id })
+        }
+        val formats = selected.get() ?: throw RavenException(FailureCode.SELECTION)
+        return formats.mapIndexed { ordinal, stream ->
+            completedStream(workspace.resolve("stream-$ordinal-${stream.id}"))
+        }
+    }
+
+    suspend fun download(
+        link: SourceLink,
+        directory: Path,
+        stream: MediaStream,
+        index: Int?,
+        mediaId: String,
+        progress: (Progress) -> Unit,
+    ): Path = withContext(Dispatchers.IO) {
+        Files.createDirectories(directory)
+        require(!Files.isSymbolicLink(directory))
+        val arguments = listOf(link.url, stream.id, "--media-id", mediaId) +
+            if (index == null) emptyList() else listOf("--index", index.toString())
+        invoke("download", directory, arguments, progress)
+        completedStream(directory)
+    }
+
+    private fun completedStream(directory: Path): Path {
+        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw RavenException(FailureCode.VERIFICATION)
+        return Files.list(directory).use { entries ->
+            entries.iterator().asSequence().filter {
+                it.fileName.toString().matches(Regex("raw\\.[a-z0-9]{1,12}")) &&
+                    Files.isRegularFile(it, NOFOLLOW_LINKS) && Files.size(it) > 0
+            }.singleOrNull()
+        } ?: throw RavenException(FailureCode.VERIFICATION)
+    }
+
+    private suspend fun invoke(
+        action: String,
+        directory: Path,
+        arguments: List<String>,
+        progress: (Progress) -> Unit = {},
+        select: (suspend (String) -> String)? = null,
+    ): JsonElement {
+        val run = runs.incrementAndGet()
+        val result = AtomicReference<JsonElement>()
+        val failure = AtomicReference<FailureCode>()
+        val detail = AtomicReference<NetworkDetail>()
+        val command = listOf(
+            "-s", "-B", components.bridge.toString(), components.ytDlpArchive.toString(),
+            components.ejsArchive?.toString() ?: "-", components.jsRuntime ?: "-", action,
+        ) + arguments.drop(1) + (if (trace != null && action != "version") listOf("--trace") else emptyList()) +
+            settings.tokens(EngineOption.RATE, EngineOption.TIMEOUT, EngineOption.FRAGMENTS)
+        var downloading = action == "download"
+        val exit = components.processes.execute(components.python, command, directory, if (action in setOf("download", "acquire")) 3_600_000 else 120_000, arguments.firstOrNull(), select) { line ->
+            if (line.startsWith("RAVEN:")) {
+                val message = Json.parseToJsonElement(line.removePrefix("RAVEN:")).jsonArray
+                when (message[0].jsonPrimitive.content) {
+                    "transfer" -> downloading = true
+                    "progress" -> {
+                        val data = message[1].jsonObject
+                        progress(Progress(data.long("bytes"), data.long("total"), data.double("speed")?.toLong(), data.long("eta")))
+                    }
+                    "request" -> if (trace != null) {
+                        val row = runCatching { Json.decodeFromString<RequestTrace>(message[1].toString()) }.getOrNull()
+                        if (row != null) trace.invoke(row.copy(run = run,
+                            stage = if (downloading) Stage.DOWNLOADING else Stage.RESOLVING))
+                    }
+                    "detail" -> detail.set(NetworkDetail.entries.find { it.name == message[1].jsonPrimitive.content })
+                    "error" -> failure.set(FailureCode.entries.find { it.name == message[1].jsonPrimitive.content })
+                    else -> result.set(message[1])
+                }
+            }
+        }
+        if (exit != 0) throw RavenException(failure.get() ?: FailureCode.PROCESS, detail.get())
+        return result.get() ?: throw RavenException(FailureCode.PROCESS)
+    }
+
+    private fun JsonObject.toMedia(website: Website): MediaItem {
+        val streams = (get("formats") as? JsonArray).orEmpty().mapNotNull {
+            val row = it.jsonObject
+            val id = row.string("format_id") ?: return@mapNotNull null
+            if (!id.matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}"))) return@mapNotNull null
+            MediaStream(id, row.string("ext"), row.string("vcodec"), row.string("acodec"),
+                row.int("width"), row.int("height"), row.double("fps"),
+                row.long("filesize") ?: row.long("filesize_approx"), row.string("language"))
+        }
+        val children = (get("entries") as? JsonArray).orEmpty().map { it.jsonObject.toMedia(website) }
+        val type = when {
+            website == Website.X || string("extractor") == "Twitter" -> MediaType.fromXEntity(string("x_type"))
+            streams.any { it.videoCodec != "none" && it.videoCodec != null } -> MediaType(MediaKind.VIDEO, "yt-dlp:vcodec")
+            streams.any { it.audioCodec != "none" && it.audioCodec != null } -> MediaType(MediaKind.AUDIO, "yt-dlp:acodec")
+            else -> MediaType(MediaKind.UNKNOWN)
+        }
+        return MediaItem(string("id").orEmpty(), string("title"), type, double("duration"), streams, children,
+            if (string("extractor") == "Twitter") Website.X else website, int("position"))
+    }
+}
+
+internal fun JsonObject.string(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
+internal fun JsonObject.long(key: String): Long? = get(key)?.jsonPrimitive?.longOrNull
+internal fun JsonObject.int(key: String): Int? = get(key)?.jsonPrimitive?.intOrNull
+internal fun JsonObject.double(key: String): Double? = get(key)?.jsonPrimitive?.doubleOrNull

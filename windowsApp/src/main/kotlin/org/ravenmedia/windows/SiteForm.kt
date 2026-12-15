@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.ravenmedia.windows
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import org.ravenmedia.core.*
+import org.ravenmedia.core.Strings
+import org.ravenmedia.local.Workspace
+
+@Composable
+fun SiteForm(workspace: Workspace, strings: Strings) {
+    val saved by workspace.sites.collectAsState()
+    var site by remember { mutableStateOf(Website.BILIBILI) }
+    val preset = saved[site] ?: SitePreset()
+    var template by remember(site, preset.nameTemplate) { mutableStateOf(preset.nameTemplate) }
+    var rejected by remember(site) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(strings[Label.PRESETS])
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (item in Website.entries - Website.LOCAL) {
+                Command(item.name, site == item) { site = item }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (mode in Reception.entries) {
+                Command(strings[mode.label], preset.action == mode) { workspace.preset(site, preset.copy(action = mode)) }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (quality in Quality.entries) {
+                Command(strings[quality.label], preset.quality == quality) { workspace.preset(site, preset.copy(quality = quality)) }
+            }
+        }
+        if (site == Website.X) {
+            Text("yyyyMMddHHmm")
+        } else {
+            OutlinedTextField(template, { template = it.take(160); rejected = false },
+                modifier = Modifier.fillMaxWidth(), label = { Text(strings[Label.FILE_NAME]) }, isError = rejected)
+            Text("{title}   {platform}   {id}   {download_date}   {resolution}   {fps}   {codec}   {type}   {index}")
+            val apply = {
+                rejected = runCatching { workspace.preset(site, preset.copy(nameTemplate = template)) }.isFailure
+            }
+            Command(strings[Label.APPLY], onClick = apply)
+        }
+    }
+}

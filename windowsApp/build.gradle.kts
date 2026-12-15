@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.compose.desktop)
+    alias(libs.plugins.compose.compiler)
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+sourceSets.main {
+    resources.srcDir("../shared/src/main/engine")
+    resources.srcDir("../artwork")
+}
+
+tasks.withType<JavaExec>().configureEach {
+    systemProperty("raven.tools", rootProject.file(".raven-dev").absolutePath)
+}
+tasks.test {
+    systemProperty("raven.tools", rootProject.file(".raven-dev").absolutePath)
+}
+
+// This target is Windows x64 only. Preserve JDBC classes, service registration, multi-release metadata and licenses.
+val sqliteDistribution = configurations.create("sqliteDistribution") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val windowsSqlite = tasks.register<Jar>("windowsSqlite") {
+    archiveBaseName.set("sqlite-jdbc-windows-x64")
+    archiveVersion.set(libs.versions.sqlite.get())
+    from({ sqliteDistribution.map { zipTree(it) } }) {
+        exclude("META-INF/MANIFEST.MF")
+        exclude { file ->
+            !file.isDirectory && file.path.startsWith("org/sqlite/native/") &&
+                !file.path.startsWith("org/sqlite/native/Windows/x86_64/")
+        }
+    }
+    manifest.attributes("Multi-Release" to "true")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+dependencies {
+    implementation(project(":shared"))
+    implementation(libs.coroutines.swing)
+    sqliteDistribution(libs.sqlite.jdbc)
+    implementation(files(windowsSqlite))
+    implementation(libs.jna.platform)
+    implementation(compose.desktop.currentOs)
+    implementation("org.jetbrains.compose.material:material:1.12.2")
+    testImplementation(kotlin("test"))
+}
+
+tasks.register<JavaExec>("authorizedSmoke") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("org.ravenmedia.windows.AuthorizedSmokeKt")
+    standardInput = System.`in`
+}
+
+val jdk17 = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(17)) }
+val runtimeModules = listOf("java.base", "java.desktop", "java.logging", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "java.prefs")
+val linkedRuntime = layout.buildDirectory.dir("compact/runtime")
+val compressRuntime = tasks.register<Exec>("compressRuntime") {
+    val jdk = jdk17.get().metadata.installationPath
+    val target = linkedRuntime.get().asFile
+    val expected = projectDir.resolve("build/compact/runtime").absoluteFile
+    inputs.file(jdk.file("release"))
+    inputs.property("modules", runtimeModules)
+    outputs.dir(target)
+    doFirst {
+        check(target.canonicalFile == expected && target.toPath().startsWith(projectDir.toPath()))
+        if (target.exists()) check(target.deleteRecursively())
+    }
+    commandLine(jdk.file("bin/jlink.exe").asFile, "--module-path", jdk.dir("jmods").asFile,
+        "--add-modules", runtimeModules.joinToString(","), "--strip-debug", "--no-header-files",
+        "--no-man-pages", "--strip-native-commands", "--compress=2", "--output", target)
+}
+
+// The Compose plugin assigns its default runtime when it registers packaging tasks.
+afterEvaluate {
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        dependsOn(compressRuntime)
+        runtimeImage.set(linkedRuntime)
+    }
+}
+
+val stageComponents = tasks.register<Sync>("stageComponents") {
+    val localTools = rootProject.layout.projectDirectory.dir(".raven-dev")
+    from(localTools) {
+        include("node/node.exe", "python/**", "ffmpeg/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe",
+            "ffmpeg/ffmpeg-9.1-essentials_build/bin/ffprobe.exe")
+        exclude("python/python.zip", "**/__pycache__/**")
+        into("common/components")
+    }
+    into(layout.buildDirectory.dir("tools"))
+    doFirst {
+        check(localTools.file("node/node.exe").asFile.isFile && localTools.file("python/python.exe").asFile.isFile &&
+            localTools.file("ffmpeg/ffmpeg-9.1-essentials_build/bin/ffprobe.exe").asFile.isFile &&
+            localTools.file("ffmpeg/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe").asFile.isFile) {
+            "Run scripts/Prepare-Windows.ps1 before packaging."
+        }
+    }
+}
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach {
+    dependsOn(stageComponents)
+}
+
+compose.desktop {
+    application {
+        mainClass = "org.ravenmedia.windows.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi)
+            windows.iconFile.set(rootProject.file("artwork/raven.ico"))
+            packageName = "Levia"
+            packageVersion = "0.1.0"
+            appResourcesRootDir.set(layout.buildDirectory.dir("tools"))
+            modules(*runtimeModules.toTypedArray())
+        }
+    }
+}
