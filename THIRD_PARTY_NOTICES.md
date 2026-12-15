@@ -1,5 +1,9 @@
 # 第三方组件登记与待审事项
 
+## Levia 0.1.0 Beta
+
+见[组件清单、许可证文本与分发审核缺口](compliance/beta/README.md)。本次公开源码及本地构建脚本，未分发应用二进制。下方 Raven 为项目旧名。
+
 ## Android 下载组件 · 2026-12-14
 
 - 新增 [youtubedl-android aria2c 0.18.1](https://repo.maven.apache.org/maven2/io/github/junkfood02/youtubedl-android/aria2c/0.18.1/aria2c-0.18.1.pom)。AAR 的 SHA-256 为 `1dc1fff42d18b42ba9a60a5688530d7f14dda8bf9450178b18ccd84a1bff4311`，POM 声明 GPL-3.0。与现有 library、ffmpeg 版本一致，锁定在 Android 模块。用于对已验证的 X MP4 进行多连接下载。minSdk 31 和应用权限不变。
@@ -42,3 +46,4 @@ Windows 下载包散列固定在 [Prepare-Windows.ps1](scripts/Prepare-Windows.p
 | 字体/图标/媒体测试样本 | 各自授权 | 不分发未授权字体、品牌素材、媒体；保留原创源文件 |
 
 实际发布清单字段：组件名称、版本、commit/tag、来源、哈希、平台 ABI、SPDX 许可、版权文本、构建参数、是否修改、对应源码地址及义务执行方式。依赖变更时更新清单。若存在不兼容或未确认的许可，阻止公开分发并选择合规替代方案。
+

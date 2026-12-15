@@ -1,0 +1,8 @@
+aria2c/src/main/jniLibs/arm64-v8a/libaria2c.so	854496bcb571258e6d12829b9a0c052594024def
+aria2c/src/main/jniLibs/arm64-v8a/libaria2c.zip.so	3189ddc4cbe3edbe782ba1992ed1da857793a69d
+ffmpeg/src/main/jniLibs/arm64-v8a/libffmpeg.so	a66d7759caa510ea1ed4c32a21413498eb52e074
+ffmpeg/src/main/jniLibs/arm64-v8a/libffmpeg.zip.so	f74f71a413c438c5062d0d134dcee787cea5c6ef
+ffmpeg/src/main/jniLibs/arm64-v8a/libffprobe.so	1e2d124cd800ddb7aca8c8eefcbca306266c19da
+library/src/main/jniLibs/arm64-v8a/libpython.so	7254d022d2fcc4aff283bc8c318f658582ea3a96
+library/src/main/jniLibs/arm64-v8a/libpython.zip.so	0296909da7838d374cc9d917b842597c6df29d6b
+library/src/main/jniLibs/arm64-v8a/libqjs.so	0648b0c4528f0af8948318ad7f66325863b37460
