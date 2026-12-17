@@ -17,7 +17,7 @@ jobs:
       - name: Install native build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv lld-18 llvm-18 clang-18 lld
+          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv lld-18 llvm-18 clang-18 lld autopoint gperf help2man bison flex
           sudo install -d -o "$(id -u)" -g "$(id -g)" /data/data/com.termux/files/usr
           sudo chown "$(id -u):$(id -g)" /data /data/data /data/data/com.termux /data/data/com.termux/files
           docker info
@@ -47,6 +47,7 @@ jobs:
             upstream/**/build-provenance.env
             upstream/natives/src/main/jniLibs/arm64-v8a/
             upstream/natives/build/outputs/aar/*release*.aar
+
 
 
 
