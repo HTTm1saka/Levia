@@ -1,0 +1,48 @@
+name: Android ARM64 native source audit
+on:
+  push:
+    branches: [android-runtime-audit]
+    paths: [.github/workflows/android-runtime-audit.yml]
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv
+          docker info
+          df -h .
+      - name: Verify and extract upstream source
+        env:
+          UPSTREAM_COMMIT: ba0ca5e71bdfc5664311aeb0df11a9e70f7c53c2
+          ARCHIVE_SHA256: ef5b78121c670da9bf2bb1e730e759855fc9102dea5d88c19bb4082c03553f21
+        run: |
+          curl --fail --location --retry 3 "https://codeload.github.com/hussain-najeb/youtubedl-android-next/zip/$UPSTREAM_COMMIT" --output upstream.zip
+          printf '%s  upstream.zip\n' "$ARCHIVE_SHA256" | sha256sum --check
+          unzip -q upstream.zip
+          mv "youtubedl-android-next-$UPSTREAM_COMMIT" upstream
+      - name: Build ARM64 runtime
+        working-directory: upstream/build-scripts/dl-scripts
+        env:
+          ABIS: arm64-v8a
+        run: bash ./build-all.sh
+      - name: Store ARM64 audit artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-arm64-runtime-audit
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            upstream/**/build-provenance.env
+            upstream/natives/src/main/jniLibs/arm64-v8a/
+            upstream/natives/build/outputs/aar/*release*.aar
+
