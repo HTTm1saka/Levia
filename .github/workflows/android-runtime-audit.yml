@@ -17,9 +17,10 @@ jobs:
       - name: Install native build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv lld-18 llvm-18 clang-18 lld autopoint gperf help2man bison flex
+          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv python3-pip lld-18 llvm-18 clang-18 lld autopoint gperf help2man bison flex
           sudo install -d -o "$(id -u)" -g "$(id -g)" /data/data/com.termux/files/usr
           sudo chown "$(id -u):$(id -g)" /data /data/data /data/data/com.termux /data/data/com.termux/files
+          yes | sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' >/dev/null
           docker info
           df -h .
       - name: Verify and extract upstream source
@@ -31,10 +32,39 @@ jobs:
           printf '%s  upstream.zip\n' "$ARCHIVE_SHA256" | sha256sum --check
           unzip -q upstream.zip
           mv "youtubedl-android-next-$UPSTREAM_COMMIT" upstream
+          cat <<'PATCH_EOF' > upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
+          diff --git a/packages/ncurses/build.sh b/packages/ncurses/build.sh
+          --- a/packages/ncurses/build.sh
+          +++ b/packages/ncurses/build.sh
+          @@ -135,6 +135,6 @@ termux_step_post_make_install() {
+           
+           	# Upstream instructions for building foot's terminfo
+           	# See: https://codeberg.org/dnkl/foot/src/branch/master/INSTALL.md#terminfo
+          -	sed 's/@default_terminfo@/foot/g' "$TERMUX_PKG_SRCDIR/foot/foot.info" | \
+          +	sed 's/@default_terminfo@/foot/g' "$TERMUX_PKG_SRCDIR/foot-${TERMUX_PKG_VERSION[4]}/foot.info" | \
+           	tic -x -e foot,foot-direct -o "$TI" -
+           }
+          diff --git a/x11-packages/foot/build.sh b/x11-packages/foot/build.sh
+          --- a/x11-packages/foot/build.sh
+          +++ b/x11-packages/foot/build.sh
+          @@ -3,8 +3,8 @@ TERMUX_PKG_DESCRIPTION="Fast, lightweight and minimalistic Wayland terminal emul
+           TERMUX_PKG_LICENSE="MIT"
+           TERMUX_PKG_MAINTAINER="@termux"
+           TERMUX_PKG_VERSION="1.28.0"
+          -TERMUX_PKG_SRCURL="https://codeberg.org/dnkl/foot/archive/${TERMUX_PKG_VERSION}.tar.gz"
+          -TERMUX_PKG_SHA256=4296be402b5684d049534598e69db92b918f92beac9dab76b585207045f0b037
+          +TERMUX_PKG_SRCURL="https://codeberg.org/dnkl/foot/releases/download/${TERMUX_PKG_VERSION}/foot-${TERMUX_PKG_VERSION}.tar.gz"
+          +TERMUX_PKG_SHA256=ee73c292a4b457004b38c2df178eac025ab0b849fdd9e13253c1f8b5cf110710
+           TERMUX_PKG_AUTO_UPDATE=true
+           TERMUX_PKG_DEPENDS="libandroid-support, fontconfig, freetype, libfcft, libpixman, libwayland, libxkbcommon, utf8proc"
+           TERMUX_PKG_BUILD_DEPENDS="libtllist, libwayland-protocols, libwayland-cross-scanner, scdoc, xdg-utils"
+          PATCH_EOF
+          sed -i 's/^          //' upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
       - name: Build ARM64 runtime
         working-directory: upstream/build-scripts/dl-scripts
         env:
           ABIS: arm64-v8a
+          PIP_BREAK_SYSTEM_PACKAGES: '1'
         run: bash ./build-all.sh
       - name: Store ARM64 audit artifacts
         if: always()
@@ -47,8 +77,4 @@ jobs:
             upstream/**/build-provenance.env
             upstream/natives/src/main/jniLibs/arm64-v8a/
             upstream/natives/build/outputs/aar/*release*.aar
-
-
-
-
-
+            upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
