@@ -20,7 +20,13 @@ jobs:
           sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv python3-pip lld-18 llvm-18 clang-18 lld autopoint gperf help2man bison flex
           sudo install -d -o "$(id -u)" -g "$(id -g)" /data/data/com.termux/files/usr
           sudo chown "$(id -u):$(id -g)" /data /data/data /data/data/com.termux /data/data/com.termux/files
-          yes | sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' >/dev/null
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$ANDROID_HOME"
+            SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n1)"
+            if [ -n "$SDKMANAGER" ]; then
+              yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-37.0' 'build-tools;36.0.0' >/dev/null
+            fi
+          fi
           docker info
           df -h .
       - name: Verify and extract upstream source
@@ -32,34 +38,7 @@ jobs:
           printf '%s  upstream.zip\n' "$ARCHIVE_SHA256" | sha256sum --check
           unzip -q upstream.zip
           mv "youtubedl-android-next-$UPSTREAM_COMMIT" upstream
-          cat <<'PATCH_EOF' > upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
-          diff --git a/packages/ncurses/build.sh b/packages/ncurses/build.sh
-          --- a/packages/ncurses/build.sh
-          +++ b/packages/ncurses/build.sh
-          @@ -135,6 +135,6 @@ termux_step_post_make_install() {
-           
-           	# Upstream instructions for building foot's terminfo
-           	# See: https://codeberg.org/dnkl/foot/src/branch/master/INSTALL.md#terminfo
-          -	sed 's/@default_terminfo@/foot/g' "$TERMUX_PKG_SRCDIR/foot/foot.info" | \
-          +	sed 's/@default_terminfo@/foot/g' "$TERMUX_PKG_SRCDIR/foot-${TERMUX_PKG_VERSION[4]}/foot.info" | \
-           	tic -x -e foot,foot-direct -o "$TI" -
-           }
-          diff --git a/x11-packages/foot/build.sh b/x11-packages/foot/build.sh
-          --- a/x11-packages/foot/build.sh
-          +++ b/x11-packages/foot/build.sh
-          @@ -3,8 +3,8 @@ TERMUX_PKG_DESCRIPTION="Fast, lightweight and minimalistic Wayland terminal emul
-           TERMUX_PKG_LICENSE="MIT"
-           TERMUX_PKG_MAINTAINER="@termux"
-           TERMUX_PKG_VERSION="1.28.0"
-          -TERMUX_PKG_SRCURL="https://codeberg.org/dnkl/foot/archive/${TERMUX_PKG_VERSION}.tar.gz"
-          -TERMUX_PKG_SHA256=4296be402b5684d049534598e69db92b918f92beac9dab76b585207045f0b037
-          +TERMUX_PKG_SRCURL="https://codeberg.org/dnkl/foot/releases/download/${TERMUX_PKG_VERSION}/foot-${TERMUX_PKG_VERSION}.tar.gz"
-          +TERMUX_PKG_SHA256=ee73c292a4b457004b38c2df178eac025ab0b849fdd9e13253c1f8b5cf110710
-           TERMUX_PKG_AUTO_UPDATE=true
-           TERMUX_PKG_DEPENDS="libandroid-support, fontconfig, freetype, libfcft, libpixman, libwayland, libxkbcommon, utf8proc"
-           TERMUX_PKG_BUILD_DEPENDS="libtllist, libwayland-protocols, libwayland-cross-scanner, scdoc, xdg-utils"
-          PATCH_EOF
-          sed -i 's/^          //' upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
+          printf '%s' 'ZGlmZiAtLWdpdCBhL3BhY2thZ2VzL25jdXJzZXMvYnVpbGQuc2ggYi9wYWNrYWdlcy9uY3Vyc2VzL2J1aWxkLnNoCi0tLSBhL3BhY2thZ2VzL25jdXJzZXMvYnVpbGQuc2gKKysrIGIvcGFja2FnZXMvbmN1cnNlcy9idWlsZC5zaApAQCAtMTM1LDYgKzEzNSw2IEBAIHRlcm11eF9zdGVwX3Bvc3RfbWFrZV9pbnN0YWxsKCkgewogCiAJIyBVcHN0cmVhbSBpbnN0cnVjdGlvbnMgZm9yIGJ1aWxkaW5nIGZvb3QncyB0ZXJtaW5mbwogCSMgU2VlOiBodHRwczovL2NvZGViZXJnLm9yZy9kbmtsL2Zvb3Qvc3JjL2JyYW5jaC9tYXN0ZXIvSU5TVEFMTC5tZCN0ZXJtaW5mbwotCXNlZCAncy9AZGVmYXVsdF90ZXJtaW5mb0AvZm9vdC9nJyAiJFRFUk1VWF9QS0dfU1JDRElSL2Zvb3QvZm9vdC5pbmZvIiB8IFwKKwlzZWQgJ3MvQGRlZmF1bHRfdGVybWluZm9AL2Zvb3QvZycgIiRURVJNVVhfUEtHX1NSQ0RJUi9mb290LSR7VEVSTVVYX1BLR19WRVJTSU9OWzRdfS9mb290LmluZm8iIHwgXAogCXRpYyAteCAtZSBmb290LGZvb3QtZGlyZWN0IC1vICIkVEkiIC0KIH0KZGlmZiAtLWdpdCBhL3gxMS1wYWNrYWdlcy9mb290L2J1aWxkLnNoIGIveDExLXBhY2thZ2VzL2Zvb3QvYnVpbGQuc2gKLS0tIGEveDExLXBhY2thZ2VzL2Zvb3QvYnVpbGQuc2gKKysrIGIveDExLXBhY2thZ2VzL2Zvb3QvYnVpbGQuc2gKQEAgLTMsOCArMyw4IEBAIFRFUk1VWF9QS0dfREVTQ1JJUFRJT049IkZhc3QsIGxpZ2h0d2VpZ2h0IGFuZCBtaW5pbWFsaXN0aWMgV2F5bGFuZCB0ZXJtaW5hbCBlbXVsCiBURVJNVVhfUEtHX0xJQ0VOU0U9Ik1JVCIKIFRFUk1VWF9QS0dfTUFJTlRBSU5FUj0iQHRlcm11eCIKIFRFUk1VWF9QS0dfVkVSU0lPTj0iMS4yOC4wIgotVEVSTVVYX1BLR19TUkNVUkw9Imh0dHBzOi8vY29kZWJlcmcub3JnL2Rua2wvZm9vdC9hcmNoaXZlLyR7VEVSTVVYX1BLR19WRVJTSU9OfS50YXIuZ3oiCi1URVJNVVhfUEtHX1NIQTI1Nj00Mjk2YmU0MDJiNTY4NGQwNDk1MzQ1OThlNjlkYjkyYjkxOGY5MmJlYWM5ZGFiNzZiNTg1MjA3MDQ1ZjBiMDM3CitURVJNVVhfUEtHX1NSQ1VSTD0iaHR0cHM6Ly9jb2RlYmVyZy5vcmcvZG5rbC9mb290L3JlbGVhc2VzL2Rvd25sb2FkLyR7VEVSTVVYX1BLR19WRVJTSU9OfS9mb290LSR7VEVSTVVYX1BLR19WRVJTSU9OfS50YXIuZ3oiCitURVJNVVhfUEtHX1NIQTI1Nj1lZTczYzI5MmE0YjQ1NzAwNGIzOGMyZGYxNzhlYWMwMjVhYjBiODQ5ZmRkOWUxMzI1M2MxZjhiNWNmMTEwNzEwCiBURVJNVVhfUEtHX0FVVE9fVVBEQVRFPXRydWUKIFRFUk1VWF9QS0dfREVQRU5EUz0ibGliYW5kcm9pZC1zdXBwb3J0LCBmb250Y29uZmlnLCBmcmVldHlwZSwgbGliZmNmdCwgbGlicGl4bWFuLCBsaWJ3YXlsYW5kLCBsaWJ4a2Jjb21tb24sIHV0Zjhwcm9jIgogVEVSTVVYX1BLR19CVUlMRF9ERVBFTkRTPSJsaWJ0bGxpc3QsIGxpYndheWxhbmQtcHJvdG9jb2xzLCBsaWJ3YXlsYW5kLWNyb3NzLXNjYW5uZXIsIHNjZG9jLCB4ZGctdXRpbHMiCg==' | base64 -d > upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
       - name: Build ARM64 runtime
         working-directory: upstream/build-scripts/dl-scripts
         env:
