@@ -17,7 +17,7 @@ jobs:
       - name: Install native build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv
+          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv lld-18 llvm-18 clang-18 lld
           docker info
           df -h .
       - name: Verify and extract upstream source
@@ -45,4 +45,5 @@ jobs:
             upstream/**/build-provenance.env
             upstream/natives/src/main/jniLibs/arm64-v8a/
             upstream/natives/build/outputs/aar/*release*.aar
+
 
