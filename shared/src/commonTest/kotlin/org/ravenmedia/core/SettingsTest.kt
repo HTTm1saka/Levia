@@ -7,9 +7,10 @@ import kotlin.test.*
 class SettingsTest {
     @Test
     fun optionsAreTypedAndRoundTrip() {
-        val config = EngineSettings.parse("--socket-timeout 15 -probesize 5000000 -threads 4")
+        val config = EngineSettings.parse("--socket-timeout 15 -probesize 5000000 -threads 4", legacy = true)
         assertEquals(config, EngineSettings.parse(config.preview()))
-        assertEquals(listOf("-threads", "4"), config.tokens(EngineOption.THREADS))
+        assertEquals("--socket-timeout 15", config.preview())
+        assertFailsWith<IllegalArgumentException> { EngineSettings.parse("-threads 4") }
     }
 
     @Test

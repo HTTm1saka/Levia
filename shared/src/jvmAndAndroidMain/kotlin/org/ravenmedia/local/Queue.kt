@@ -14,6 +14,9 @@ import kotlinx.serialization.json.Json
 import org.ravenmedia.core.*
 import kotlin.coroutines.coroutineContext
 
+// Retired encoder/GIF fields may be present in encrypted or prototype task JSON.
+internal val taskJson = Json { ignoreUnknownKeys = true }
+
 interface TaskTable : Closeable {
     fun load(): List<String>
     fun save(id: String, data: String)
@@ -38,10 +41,15 @@ class TaskQueue(
 
     init {
         mutable.value = table.load().map {
-            val loaded = Json.decodeFromString<TaskState>(it)
+            val loaded = taskJson.decodeFromString<TaskState>(it)
             val now = clock.now().instantMillis
-            val old = loaded.copy(requests = Diagnostics.recentRequests(loaded.requests, now))
-            val restored = if (old.stage in inactive) old.copy(events = Diagnostics.recent(old.events, now)) else {
+            val options = loaded.spec.options
+            val settings = EngineSettings.parse(options.engine.preview())
+            val old = loaded.copy(requests = Diagnostics.recentRequests(loaded.requests, now),
+                spec = loaded.spec.copy(options = options.copy(engine = settings)))
+            val restored = if (old.retired && old.stage !in setOf(Stage.COMPLETED, Stage.CANCELED)) {
+                old.copy(stage = Stage.PAUSED, failure = FailureCode.REMOVED, progress = null)
+            } else if (old.stage in inactive) old.copy(events = Diagnostics.recent(old.events, now)) else {
                 Diagnostics.append(old.copy(stage = Stage.PAUSED, failure = FailureCode.INTERRUPTED, progress = null,
                     revision = old.revision + 1), now, appBuild = appBuild)
             }
@@ -89,9 +97,8 @@ class TaskQueue(
         }
     }
 
-    suspend fun verify(state: TaskState) = pipeline.verify(state.artifacts)
+    suspend fun verify(state: TaskState) = pipeline.verify(state.artifacts + state.previousArtifacts)
 
-    suspend fun encoders() = pipeline.encoders()
 
     suspend fun details(link: SourceLink, index: Int? = null, offset: Int = 0, trace: ((RequestTrace) -> Unit)? = null) =
         pipeline.preview(link, index, offset = offset, trace = trace)
@@ -107,12 +114,12 @@ class TaskQueue(
                                 clock.now().instantMillis))
                         }
                     }
-                    val (result, fallback) = pipeline.run(task, state.checkpoint, state.artifacts, { files ->
+                    val result = pipeline.run(task, state.checkpoint, state.artifacts, { files ->
                         update(task.id) { it.copy(artifacts = files) }
                     }, ::updateStage, trace, prepared) { saved ->
                         update(task.id) { it.copy(checkpoint = saved) }
                     }
-                    update(task.id) { it.copy(stage = Stage.COMPLETED, artifacts = result, checkpoint = null, progress = null, softwareFallback = fallback) }
+                    update(task.id) { it.copy(stage = Stage.COMPLETED, artifacts = result, checkpoint = null, progress = null) }
                     // A locked temporary file must never change an already committed download to FAILED.
                     try {
                         pipeline.cleanup(task)
@@ -128,7 +135,8 @@ class TaskQueue(
                         is java.io.IOException -> FailureCode.STORAGE
                         else -> FailureCode.PROCESS
                     }
-                    it.copy(stage = Stage.FAILED, failure = failure, progress = null)
+                    it.copy(stage = if (failure == FailureCode.MIXED_AUDIO) Stage.PAUSED else Stage.FAILED,
+                        failure = failure, progress = null)
                 }
             } finally {
                 prepared?.stop()
@@ -189,7 +197,8 @@ class TaskQueue(
         }
     }
 
-    suspend fun retry(id: String, traceOnce: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun retry(id: String, traceOnce: Boolean = false,
+                      confirmMixed: Boolean = false, replacement: OutputFormat? = null, quality: Quality? = null) = withContext(Dispatchers.IO) {
         synchronized(this@TaskQueue) {
             val task = mutable.value.find { it.spec.id == id } ?: return@withContext
             if (task.stage !in setOf(Stage.FAILED, Stage.PAUSED, Stage.CANCELED) || jobs.containsKey(id)) return@withContext
@@ -197,12 +206,37 @@ class TaskQueue(
             val link = task.spec.source
             val revised = if (task.checkpoint == null && link.website in setOf(Website.OTHER, Website.BILIBILI))
                 WebLinks.parse(link.url).singleOrNull()?.takeIf { it.website == Website.BILIBILI } else null
-            val spec = if (revised == null) task.spec else task.spec.copy(source = revised)
+            if (link.website == Website.LOCAL || task.retired && replacement == null) return@withContext
+            val options = when {
+                replacement != null -> {
+                    if (replacement !in outputs) return@withContext
+                    // Preserve the old workspace until the user has explicitly requested another download.
+                    try {
+                        pipeline.cleanup(task.spec)
+                    } catch (_: java.io.IOException) {
+                        update(id) { it.copy(failure = FailureCode.CLEANUP) }
+                        return@withContext
+                    }
+                    task.spec.options.withFormat(replacement).let {
+                        if (quality != null && !replacement.audioOnly) it.copy(quality = quality) else it
+                    }.copy(allowMixed = false, subtitle = null)
+                }
+                task.failure == FailureCode.MIXED_AUDIO -> {
+                    if (!confirmMixed) return@withContext
+                    task.spec.options.copy(allowMixed = true)
+                }
+                else -> task.spec.options
+            }
+            val spec = task.spec.copy(source = revised ?: link, options = options)
             update(id) { state ->
                 val history = if (spec.source.website == link.website) state.events else state.events.map {
                     if (it.site == null) it.copy(site = link.website) else it
                 }
-                state.copy(spec = spec, events = history, stage = Stage.QUEUED, failure = null, attempt = state.attempt + 1)
+                state.copy(spec = spec, events = history,
+                    checkpoint = state.checkpoint.takeIf { replacement == null },
+                    previousArtifacts = if (replacement == null) state.previousArtifacts else state.previousArtifacts + state.artifacts,
+                    artifacts = if (replacement == null) state.artifacts else emptyList(),
+                    stage = Stage.QUEUED, failure = null, attempt = state.attempt + 1)
             }
             launchTask(spec, traceOnce)
         }

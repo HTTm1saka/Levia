@@ -26,6 +26,9 @@ import org.ravenmedia.core.MediaItem
 import org.ravenmedia.core.NetworkDetail
 import org.ravenmedia.core.RequestTrace
 import org.ravenmedia.core.Stage
+import org.ravenmedia.core.SubtitleTrack
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import org.ravenmedia.core.MediaKind
 import org.ravenmedia.core.MediaStream
 import org.ravenmedia.core.MediaType
@@ -49,6 +52,7 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
     // The child retains signed stream URLs and headers only in memory.
     suspend fun acquire(link: SourceLink, workspace: Path, index: Int?,
                         select: suspend (MediaItem) -> List<MediaStream>, preview: Boolean = false,
+                        subtitle: () -> SubtitleTrack? = { null },
                         progress: (Progress) -> Unit): List<Path> {
         val selected = AtomicReference<List<MediaStream>>()
         val args = listOf(link.url) + (if (index == null) emptyList() else listOf("--index", index.toString())) +
@@ -57,7 +61,12 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
         invoke("acquire", workspace, args, progress) { data ->
             val formats = select(Json.parseToJsonElement(data).jsonObject.toMedia(link.website))
             if (!selected.compareAndSet(null, formats)) throw RavenException(FailureCode.PROCESS)
-            Json.encodeToString(formats.map { it.id })
+            val ids = formats.map { it.id }
+            val track = subtitle()
+            if (track == null) Json.encodeToString(ids) else buildJsonObject {
+                put("streams", Json.encodeToJsonElement(ids))
+                put("subtitle", Json.encodeToJsonElement(track))
+            }.toString()
         }
         val formats = selected.get() ?: throw RavenException(FailureCode.SELECTION)
         return formats.mapIndexed { ordinal, stream ->
@@ -149,7 +158,8 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
             else -> MediaType(MediaKind.UNKNOWN)
         }
         return MediaItem(string("id").orEmpty(), string("title"), type, double("duration"), streams, children,
-            if (string("extractor") == "Twitter") Website.X else website, int("position"))
+            if (string("extractor") == "Twitter") Website.X else website, int("position"),
+            get("subtitles")?.let { Json.decodeFromString<List<SubtitleTrack>>(it.toString()) }.orEmpty())
     }
 }
 

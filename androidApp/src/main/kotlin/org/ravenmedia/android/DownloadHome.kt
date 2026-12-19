@@ -95,10 +95,11 @@ internal fun DownloadHome(
             value = withContext(Dispatchers.IO) { runCatching { decodePoster(panel.poster, 1080) }.getOrNull() }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val height = maxHeight
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            if (!imeOpen || height >= 300.dp) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.appName, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
                 if (shared) TextButton(onClick = close) { Text(strings[Label.CANCEL]) }
@@ -110,11 +111,11 @@ internal fun DownloadHome(
                 verticalArrangement = Arrangement.Center) {
                 Box(Modifier.fillMaxWidth().animateContentSize(), contentAlignment = Alignment.Center) {
                     val bitmap = poster
-                    if (bitmap != null) {
+                    if (bitmap != null && !imeOpen) {
                         Image(bitmap.asImageBitmap(), strings[Label.ARTWORK],
                             Modifier.fillMaxWidth().heightIn(max = 250.dp).aspectRatio(16f / 9)
                                 .clip(MaterialTheme.shapes.extraLarge), contentScale = ContentScale.Crop)
-                    } else if (height > 380.dp) {
+                    } else if (!imeOpen && height > 380.dp) {
                         Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
                             repeat(3) { i ->
                                 Box(Modifier.size(88.dp).rotate(i * 30f)
@@ -125,11 +126,11 @@ internal fun DownloadHome(
                         }
                     }
                 }
-                panel.item?.title?.let { title ->
+                if (!imeOpen) panel.item?.title?.let { title ->
                     Text(title, Modifier.fillMaxWidth().padding(top = 12.dp), maxLines = 2,
                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 }
-                Spacer(Modifier.height(22.dp))
+                if (!imeOpen) Spacer(Modifier.height(22.dp))
                 OutlinedTextField(panel.text, workspace::input, Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.extraLarge, minLines = 2, maxLines = 4,
                     label = { Text(strings[Label.LINK]) },
@@ -166,20 +167,18 @@ internal fun DownloadHome(
                     }) { Text(strings[Label.EXPORT_LOG]) }
                 }
             }
-            if (height > 300.dp) Spacer(Modifier.height(68.dp))
+            Spacer(Modifier.height(68.dp))
         }
-        if (height > 300.dp) {
-            val limit = minOf(LocalConfiguration.current.screenHeightDp.dp * .70f, height - 60.dp)
-            RecentSheet(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth(),
-                limit, workspace, strings, recent, panel.configuring, row)
-        }
+        val limit = minOf(LocalConfiguration.current.screenHeightDp.dp * .70f, (height - 60.dp).coerceAtLeast(68.dp))
+        RecentSheet(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth(),
+            limit, workspace, strings, recent, panel.configuring, imeOpen, row)
     }
 }
 
 @Composable
 private fun RecentSheet(
     modifier: Modifier, limit: androidx.compose.ui.unit.Dp, workspace: Workspace, strings: Strings,
-    recent: List<TaskState>, configuring: Boolean, row: @Composable (TaskState) -> Unit,
+    recent: List<TaskState>, configuring: Boolean, imeOpen: Boolean, row: @Composable (TaskState) -> Unit,
 ) {
     val peek = 68.dp
     val travel = with(LocalDensity.current) { (limit - peek).toPx().coerceAtLeast(1f) }
@@ -188,29 +187,55 @@ private fun RecentSheet(
     var fraction by remember { mutableFloatStateOf(if (expanded) 1f else 0f) }
     val scope = rememberCoroutineScope()
     var motion by remember { mutableStateOf<Job?>(null) }
+    val focus = LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var pendingExpand by remember { mutableStateOf(false) }
+    var imeDrag by remember { mutableFloatStateOf(0f) }
     fun settle(target: Float) {
+        if (target == 1f && imeOpen) {
+            pendingExpand = true
+            focus.clearFocus()
+            keyboard?.hide()
+            return
+        }
         motion?.cancel()
         expanded = target == 1f
         motion = scope.launch {
             animate(fraction, target, animationSpec = tween(260)) { value, _ -> fraction = value.coerceIn(0f, 1f) }
         }
     }
+    LaunchedEffect(imeOpen) {
+        imeDrag = 0f
+        if (imeOpen) {
+            motion?.cancel()
+            expanded = false
+            fraction = 0f
+        } else if (pendingExpand) {
+            pendingExpand = false
+            if (!configuring) settle(1f)
+        }
+    }
     BackHandler(fraction > 0f && !configuring) { settle(0f) }
 
     fun finishDrag() {
         val threshold = 1f / 3f
-        val open = if (expanded) fraction > 1f - threshold else fraction >= threshold
+        val open = if (imeOpen) imeDrag >= threshold else if (expanded) fraction > 1f - threshold else fraction >= threshold
+        imeDrag = 0f
         settle(if (open) 1f else 0f)
     }
 
     // Only count movement consumed by the sheet, not scrolling within the list.
     fun move(delta: Float): Float {
         motion?.cancel()
+        if (imeOpen) {
+            imeDrag = (imeDrag - delta / travel).coerceIn(0f, 1f)
+            return delta
+        }
         val before = fraction
         fraction = (before - delta / travel).coerceIn(0f, 1f)
         return (before - fraction) * travel
     }
-    val scroll = remember(travel) {
+    val scroll = remember(travel, imeOpen) {
         object : NestedScrollConnection {
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (fraction == 1f && expanded) return Velocity.Zero
@@ -229,7 +254,7 @@ private fun RecentSheet(
     }
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier.padding(horizontal = 12.dp).height(peek + (limit - peek) * fraction),
+        modifier.padding(horizontal = 12.dp).height(peek + (limit - peek) * (if (imeOpen) 0f else fraction)),
         color = colors.surfaceContainer, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         shadowElevation = 6.dp * fraction,
     ) {

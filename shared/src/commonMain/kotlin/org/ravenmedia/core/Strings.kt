@@ -5,7 +5,7 @@ package org.ravenmedia.core
 enum class Label(val en: String, val zh: String) {
     DOWNLOAD("Download", "下载"), DOWNLOAD_SETTINGS("Download settings", "下载设置"), QUALITY("Quality", "画质"),
     ARTWORK("Video cover", "视频封面"), EXPAND("Expand", "展开"), COLLAPSE("Collapse", "收起"),
-    HOME("Home", "首页"), TASKS("Downloads", "下载"), HISTORY("History", "历史"), CONVERT("Convert", "转换"),
+    HOME("Home", "首页"), TASKS("Downloads", "下载"), HISTORY("History", "历史"),
     PRIVACY("Local diagnostics", "本地诊断"), ERRORS("Errors only", "仅错误"), ALL_EVENTS("All stages", "全部阶段"),
     EXPORT_LOG("Export log", "导出日志"), SAVE_LOG("Save as TXT", "保存为 TXT"),
     LOG_PREVIEW("Log preview", "日志预览"), CLOSE_LOG("Close", "关闭"),
@@ -40,17 +40,21 @@ enum class Label(val en: String, val zh: String) {
     PRESETS("Site presets", "网站预设"), FILE_NAME("Filename template", "文件名模板"),
     ADVANCED("Advanced options", "高级参数"), APPLY("Apply", "应用"),
     OPTIONS_ERROR("Invalid or conflicting option", "参数无效或冲突"),
-    AUTO("Automatic", "自动"), SOURCE("Source", "保留原格式"), STREAM("Media stream", "媒体流"),
+    AUTO("Automatic", "自动"), STREAM("Media stream", "媒体流"),
     GIF("Animated GIF", "GIF 动图"), CHOOSE("Choose media", "选择媒体"),
     UNKNOWN("Media type unknown. Choose GIF for an animation.", "媒体类型未知。如需动图，请选择 GIF。"),
-    LOCAL("Convert a local media file", "转换本地媒体文件"), ENCODER("H.264 encoder", "H.264 编码器"),
-    LOOPS("Loops (0 = infinite)", "循环次数（0 为无限循环）"), DITHER("Dithering", "抖动"),
-    FALLBACK("Hardware encoding failed. Used CPU.", "硬件编码失败，已使用 CPU。"),
+    CONFIRM_MIXED("Download full video", "确认下载完整视频"),
+    REDOWNLOAD("Choose format and download again", "选择格式并重新下载"),
+    SUBTITLES("Separate subtitle file", "独立字幕文件"), OFF("Off", "关闭"),
+    NO_SUBS("No supported subtitle files available", "暂无可用的独立字幕文件"),
+    AUDIO_SETTINGS("Audio encoding settings", "音频编码设置"),
+    AUDIO_NOTE("Bitrates apply only when encoding. FLAC compression affects size and speed, not quality.",
+        "码率仅用于需要编码的音轨。FLAC 压缩等级影响体积和速度，不提升音质。"),
     DYNAMIC("Dynamic color", "系统动态取色"), DARK("Dark", "深色"), LIGHT("Light", "浅色"),
     SYSTEM("System", "跟随系统"), LANGUAGE("Language", "语言"), APPEARANCE("Appearance", "外观"),
     LOCATION("Save to", "保存目录"), MOTION("Reduce motion", "减少动效"), ERROR("Operation failed", "操作失败"),
     CHOOSE_ONE("Configure one link at a time.", "请逐条配置链接。"),
-    SIZE("Width in pixels", "宽度（像素）"), FPS("Frames per second", "帧率"), COLORS("Colors", "颜色数"),
+    SIZE("Width in pixels", "宽度（像素）"), FPS("Frames per second", "帧率"),
     KEEP("Keep source", "保留源文件"), GROUP("Select an item", "选择条目"), BACK("Back", "返回"),
     SELECT_PAGE("Select page", "选择本页"), SELECTED("Download selected", "下载所选"),
     NEXT("Next page", "下一页"), PREVIOUS("Previous page", "上一页"),
@@ -83,6 +87,11 @@ class Strings(private val chinese: Boolean) {
     }
 
     fun error(code: FailureCode) = when (code) {
+        FailureCode.MIXED_AUDIO -> choose("No separate audio. Download the full video to extract audio? This uses more data.",
+            "没有独立音轨。提取音频需要下载完整视频，会额外消耗流量。是否继续？")
+        FailureCode.INCOMPATIBLE -> choose("Choose MKV or another quality for this video codec.", "该视频编码不兼容，请选择 MKV 或其他画质。")
+        FailureCode.REMOVED -> choose("This conversion or format was removed.", "此转换功能或输出格式已移除。")
+        FailureCode.SUBTITLE -> choose("Subtitle unavailable. Select another track or turn subtitles off.", "字幕不可用，请重新选择或关闭字幕。")
         FailureCode.INVALID_LINK -> choose("No supported link found", "未找到支持的链接")
         FailureCode.VPN_ROUTE -> choose("Virtual address outside a verified VPN route. Check that the VPN includes Levia.", "虚拟地址未匹配系统 VPN 路由，请检查 VPN 是否包含 Levia。")
         FailureCode.SYSTEM_PROXY -> choose("Cannot use the current system proxy. Check VPN and proxy settings.", "当前系统代理不可用，请检查 VPN 和系统代理设置。")

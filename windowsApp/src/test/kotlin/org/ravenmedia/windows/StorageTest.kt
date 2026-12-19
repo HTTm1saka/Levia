@@ -3,7 +3,7 @@
 package org.ravenmedia.windows
 
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -14,6 +14,110 @@ import org.ravenmedia.core.*
 import org.ravenmedia.local.*
 
 class StorageTest {
+    // Test-only extractor process. Exercises real selection IPC, cancellation, storage and FFmpeg.
+    private fun fixture(root: Path, source: Path, wait: Boolean = false, mixed: Boolean = false): LocalComponents {
+        val script = Files.writeString(root.resolve("fixture.py"), """
+            import json, os, sys, shutil, time
+            from pathlib import Path
+            sys.stdin.readline()
+            track = {"format_id":"v", "vcodec":"h264", "acodec":os.environ["AUDIO"], "ext":"mp4"}
+            print("RAVEN_SELECT:" + json.dumps({"id":"id","title":os.environ["TITLE"],"formats":[track],
+                "subtitles":[{"language":"en","ext":"vtt","automatic":False} ]}), flush=True)
+            choice = json.loads(sys.stdin.readline())
+            if isinstance(choice, dict):
+                assert choice["subtitle"]["ext"] == "vtt"
+                Path("subtitle.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nHello")
+                choice = choice["streams"]
+            assert choice == ["v"]
+            Path("requested").touch()
+            dest = Path("stream-0-v")
+            dest.mkdir(exist_ok=True)
+            shutil.copyfile(os.environ["SOURCE"], dest / "raw.mp4")
+            if os.environ["WAIT"] == "true":
+                Path("copy.part").touch()
+                time.sleep(60)
+            print('RAVEN:["downloaded", true]')
+        """.trimIndent())
+        return components(root).copy(bridge = script, processes = windowsProcesses(mapOf(
+            "SystemRoot" to System.getenv("SystemRoot"), "SOURCE" to source.toString(),
+            "AUDIO" to if (mixed) "aac" else "none", "TITLE" to source.fileName.toString().substringBefore('.'), "WAIT" to wait.toString())))
+    }
+    private val link = SourceLink("https://example.org/sample", Website.OTHER)
+
+    @Test fun mixedAudioWaitsAndPublishesSubtitleOnlyAfterConsent() = runBlocking {
+        val root = Files.createTempDirectory("levia-consent")
+        try {
+            val original = root.resolve("sample.mp4")
+            sample(original, "sound.mp4")
+            val work = root.resolve("work")
+            val saved = root.resolve("out")
+            val pipeline = Pipeline(work, fixture(root, original, mixed = true), WindowsFiles { saved })
+            TaskQueue(WindowsTasks(root.resolve("tasks.db")), pipeline, 1).use { queue ->
+                val pending = queue.submit(link, DownloadOptions(quality = Quality.AUDIO, subtitle = SubtitleTrack("en", "vtt")))
+                val normal = queue.submit(link)
+                withTimeout(30000) { queue.states.first { rows ->
+                    rows.any { it.spec.id == normal && it.stage == Stage.COMPLETED } &&
+                        rows.any { it.spec.id == pending && it.failure == FailureCode.MIXED_AUDIO }
+                } }
+                assertFalse(Files.exists(work.resolve(pending).resolve("requested")))
+                queue.retry(pending)
+                assertEquals(Stage.PAUSED, queue.states.value.single { it.spec.id == pending }.stage)
+                queue.retry(pending, confirmMixed = true)
+                val result = withTimeout(30000) { queue.states.first { rows ->
+                    rows.any { it.spec.id == pending && it.stage in setOf(Stage.COMPLETED, Stage.FAILED) }
+                } }.single { it.spec.id == pending }
+                assertEquals(Stage.COMPLETED, result.stage, result.failure?.name)
+                assertEquals(listOf("sample.m4a", "sample.en.vtt"), result.artifacts.map { it.name })
+                assertEquals(FileCheck.VERIFIED, pipeline.verify(result.artifacts))
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun legacyProtectedRecordsStayReadableAndLocalTasksCannotExecute() = runBlocking {
+        val root = Files.createTempDirectory("levia-legacy")
+        try {
+            val pipeline = Pipeline(root.resolve("work"), components(root), WindowsFiles { root })
+            fun table() = ProtectedTasks(WindowsTasks(root.resolve("state.db")), WindowsProtection)
+            val stamp = TaskCreation(0, "UTC", "197001010000")
+            val local = TaskSpec(java.util.UUID.randomUUID().toString(), SourceLink("old.mp4", Website.LOCAL),
+                stamp, DownloadOptions(format = OutputFormat.WEBM))
+            val artifact = Artifact("old.webm", "original.webm", 17, "a".repeat(64))
+            val done = TaskState(local.copy(id = java.util.UUID.randomUUID().toString()), Stage.COMPLETED, artifacts = listOf(artifact))
+            val network = local.copy(id = java.util.UUID.randomUUID().toString(), source = link)
+            table().use { db ->
+                for (state in listOf(done, TaskState(local, Stage.CONVERTING), TaskState(network, Stage.FAILED))) {
+                    val json = """
+                        {"spec":{"id":"${state.spec.id}","source":{"url":"${state.spec.source.url}",
+                        "website":"${state.spec.source.website}"},"created":{"instantMillis":0,
+                        "zoneId":"UTC","localFileBase":"197001010000"},"options":{"format":"WEBM",
+                        "encoder":"CPU","gif":{"colors":64,"loops":2,"dither":"BAYER"},
+                        "engine":{"values":{"THREADS":2}}}},"stage":"${state.stage}","softwareFallback":true,
+                        "artifacts":${if (state == done) """[{"name":"old.webm","location":"original.webm","bytes":17,
+                        "sha256":"${artifact.sha256}"}]""" else "[]"}}
+                    """.trimIndent()
+                    db.save(state.spec.id, json)
+                }
+            }
+            repeat(2) {
+                TaskQueue(table(), pipeline, 1).use { queue ->
+                    val rows = queue.states.value.associateBy { it.spec.id }
+                    assertEquals(done.artifacts, rows.getValue(done.spec.id).artifacts)
+                    assertEquals(done.spec.created, rows.getValue(done.spec.id).spec.created)
+                    assertEquals(Stage.COMPLETED, rows.getValue(done.spec.id).stage)
+                    assertEquals(FailureCode.REMOVED, rows.getValue(local.id).failure)
+                    assertEquals(listOf(Label.CANCEL), rows.getValue(local.id).actions())
+                    assertTrue(rows.getValue(network.id).canReselect)
+                    queue.retry(local.id)
+                    assertEquals(Stage.PAUSED, queue.states.value.single { it.spec.id == local.id }.stage)
+                }
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun taskbarOnlyShowsKnownProgressForOneTransfer() {
         val task = TaskState(TaskSpec(java.util.UUID.randomUUID().toString(), SourceLink("clip.mp4", Website.LOCAL),
             TaskCreation(0, "UTC", "197001010000"), DownloadOptions()), Stage.DOWNLOADING, Progress(125, 500))
@@ -30,19 +134,15 @@ class StorageTest {
         val root = Files.createTempDirectory("raven-interruption")
         try {
             val original = Files.writeString(root.resolve("input"), "synthetic private source")
-            val tools = components(root)
             val work = root.resolve("work")
-            val started = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-            val pipeline = Pipeline(work, tools, WindowsFiles { root.resolve("out") }) { _, to ->
-                Files.copy(original, to)
-                started.send(Unit)
-                awaitCancellation()
+            val pipeline = Pipeline(work, fixture(root, original, true), WindowsFiles { root.resolve("out") })
+            suspend fun started(id: String) = withTimeout(10000) {
+                while (!Files.exists(work.resolve(id).resolve("copy.part"))) delay(30)
             }
             fun queue() = TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("state.db")), WindowsProtection), pipeline, 1)
-            val link = SourceLink(original.toString(), Website.LOCAL)
             val interrupted = queue().use { queue ->
                 val active = queue.submit(link)
-                withTimeout(10000) { started.receive() }
+                started(active)
                 val waiting = queue.submit(link)
                 assertEquals(Stage.QUEUED, queue.states.value.first().stage)
                 queue.stop(waiting, true)
@@ -50,8 +150,9 @@ class StorageTest {
                 queue.stop(active, false)
                 assertEquals(Stage.PAUSED, queue.states.value.last().stage)
                 assertTrue(Files.exists(work.resolve(active).resolve("copy.part")))
+                Files.delete(work.resolve(active).resolve("copy.part"))
                 queue.retry(active)
-                withTimeout(10000) { started.receive() }
+                started(active)
                 active
             }
             queue().use { queue ->
@@ -78,21 +179,18 @@ class StorageTest {
         try {
             val tools = components(root)
             val original = root.resolve("source.mp4")
-            assertEquals(0, tools.processes.execute(tools.ffmpeg, listOf("-f", "lavfi", "-i",
-                "testsrc2=size=128x72:duration=1:rate=10", original.toString()), root, 30000) {})
+            sample(original, "clip.mp4")
             val work = root.resolve("work")
             val destination = Files.writeString(root.resolve("blocked"), "file instead of folder")
             fun queue(): TaskQueue {
-                val pipeline = Pipeline(work, tools, WindowsFiles { destination }) { token, to ->
-                    Files.copy(java.nio.file.Path.of(token), to)
-                }
+                val pipeline = Pipeline(work, fixture(root, original), WindowsFiles { destination })
                 return TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("queue.db")), WindowsProtection), pipeline, 1)
             }
             suspend fun TaskQueue.terminal() = withTimeout(30000) {
                 states.first { it.single().stage in setOf(Stage.COMPLETED, Stage.FAILED) }.single()
             }
             val failed = queue().use {
-                it.submit(SourceLink(original.toString(), Website.LOCAL), DownloadOptions(format = OutputFormat.GIF))
+                it.submit(link, DownloadOptions(format = OutputFormat.GIF))
                 it.terminal()
             }
             assertEquals(FailureCode.STORAGE, failed.failure)
@@ -146,21 +244,18 @@ class StorageTest {
     }
 
     @Test
-    fun localConversionPersistsHistoryAcrossReopenAndLeavesUserFilesAlone() = runBlocking {
+    fun downloadPersistsHistoryAcrossReopenAndLeavesUserFilesAlone() = runBlocking {
         val work = Files.createTempDirectory("raven-history")
         try {
             val tools = components(work)
             val input = work.resolve("video.mp4")
-            assertEquals(0, tools.processes.execute(tools.ffmpeg, listOf("-f", "lavfi", "-i",
-                "testsrc2=size=128x72:duration=1:rate=10", input.toString()), work, 30000) {})
+            sample(input, "clip.mp4")
             val output = Files.createDirectory(work.resolve("saved"))
-            val pipeline = Pipeline(work.resolve("work"), tools, WindowsFiles { output }) { from, to ->
-                Files.copy(java.nio.file.Path.of(from), to, StandardCopyOption.REPLACE_EXISTING)
-            }
+            val pipeline = Pipeline(work.resolve("work"), fixture(work, input), WindowsFiles { output })
             fun queue() = TaskQueue(ProtectedTasks(WindowsTasks(work.resolve("state.db")), WindowsProtection), pipeline, 2,
                 DeviceClock(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)) { ZoneOffset.UTC })
             val state = queue().use { queue ->
-                queue.submit(SourceLink(input.toString(), Website.LOCAL), DownloadOptions(format = OutputFormat.GIF))
+                queue.submit(link, DownloadOptions(format = OutputFormat.GIF))
                 withTimeout(30000) {
                     queue.states.first { it.firstOrNull()?.stage in setOf(Stage.COMPLETED, Stage.FAILED) }.single()
                 }

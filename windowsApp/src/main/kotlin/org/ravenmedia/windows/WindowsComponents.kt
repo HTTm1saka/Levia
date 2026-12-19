@@ -12,7 +12,7 @@ fun components(privateRoot: Path): LocalComponents {
     val root = System.getProperty("raven.tools")?.let { Path.of(it) }
         ?: Path.of(System.getProperty("compose.application.resources.dir")).resolve("components")
     val python = root.resolve("python")
-    val bin = root.resolve("ffmpeg/ffmpeg-9.1-essentials_build/bin")
+    val bin = root.resolve("media")
     val bridge = privateRoot.resolve("raven_engine.py")
     Files.createDirectories(privateRoot)
     LocalComponents::class.java.getResourceAsStream("/raven_engine.py")!!.use {
@@ -30,7 +30,7 @@ fun components(privateRoot: Path): LocalComponents {
         bin.resolve("ffmpeg.exe"),
         bin.resolve("ffprobe.exe"),
         bridge,
-        windowsProcesses(environment),
+        windowsProcesses(environment), onePass = true,
     )
 }
 

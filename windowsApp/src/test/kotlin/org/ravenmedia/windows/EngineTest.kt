@@ -20,19 +20,33 @@ class EngineTest {
         try {
             val tools = components(work)
             val input = work.resolve("source.mp4")
-            val code = tools.processes.execute(tools.ffmpeg, listOf("-v", "error", "-f", "lavfi", "-i",
-                "testsrc2=size=320x240:rate=12:duration=1", "-f", "lavfi", "-i", "sine=duration=1",
-                "-c:v", "libx264", "-c:a", "aac", input.toString()), work, 30_000) {}
-            assertEquals(0, code)
+            sample(input, "sound.mp4")
             val processor = Ffmpeg(tools)
-            assertTrue(AvcEncoder.CPU in processor.availableEncoders(work))
-            for (format in OutputFormat.entries - setOf(OutputFormat.GIF, OutputFormat.SOURCE)) {
-                val output = work.resolve("out.${format.suffix}")
-                val options = DownloadOptions(format = format, encoder = AvcEncoder.CPU)
-                processor.convert(listOf(input), output, options)
-                assertEquals(format.suffix, processor.extension(output), format.name)
+            val sound = processor.render(listOf(input), work.resolve("sound.m4a"), OutputFormat.AAC, AudioSettings())
+            val video = work.resolve("video.mp4")
+            sample(video, "silent.mp4")
+            for (format in listOf(OutputFormat.MP4, OutputFormat.MKV)) {
+                val merged = processor.render(listOf(video, sound), work.resolve("mux.${format.suffix}"), format, AudioSettings())
+                val mergedInfo = processor.probe(merged, true)
+                assertEquals(format.suffix, mergedInfo.extension)
+                assertEquals("aac", mergedInfo.audio)
+                assertEquals("h264", mergedInfo.video)
+                assertEquals(24, mergedInfo.frames?.toInt())
+            }
+            assertEquals(sound, processor.render(listOf(sound), work.resolve("copy.m4a"), OutputFormat.AAC, AudioSettings(aac = 64)))
+            for (format in outputs - OutputFormat.GIF) {
+                val target = work.resolve("out.${format.suffix}")
+                val output = processor.render(listOf(input), target, format, AudioSettings())
                 val result = processor.probe(output, true)
-                if (format.audioOnly) assertTrue(result.duration!! > 0.8) else assertEquals(12L, result.frames)
+                assertEquals(format.suffix, result.extension, format.name)
+                if (format.audioOnly) {
+                    assertEquals(null, result.video)
+                    assertTrue(result.duration!! > 0.8)
+                } else {
+                    assertEquals("h264", result.video)
+                    assertEquals("aac", result.audio)
+                    assertEquals(12L, result.frames)
+                }
             }
         } finally {
             work.toFile().deleteRecursively()
@@ -48,11 +62,7 @@ class EngineTest {
             val tools = components(work)
             assertEquals("2026.12.12", YtDlp(tools).version(work))
             val video = work.resolve("original.mp4")
-            val output = StringBuilder()
-            assertEquals(0, tools.processes.execute(tools.ffmpeg, listOf(
-                "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
-                "testsrc2=size=192x128:rate=12:duration=2", "-c:v", "libx264", video.toString()
-            ), work, 30000) { output.appendLine(it) }, output.toString())
+            sample(video, "silent.mp4")
             server.createContext("/sample.mp4") { request ->
                 request.responseHeaders.add("Content-Type", "video/mp4")
                 request.sendResponseHeaders(200, Files.size(video))
@@ -83,7 +93,7 @@ class EngineTest {
             assertEquals(24L, result.frames)
             assertEquals(192, result.width)
             assertTrue(result.duration!! in 1.9..2.1)
-            processor.gif(downloaded, gif, GifOptions(width = 96, fps = 5, colors = 64, loops = 2))
+            processor.gif(downloaded, gif, GifOptions(width = 96, fps = 5))
             assertEquals(10L, processor.probe(gif, true).frames)
         } finally {
             server.stop(0)
@@ -91,4 +101,8 @@ class EngineTest {
         }
         Unit
     }
+}
+
+internal fun sample(path: Path, name: String) {
+    Files.copy(Path.of(System.getProperty("raven.tools")).parent.resolve("fixtures/media/$name"), path)
 }

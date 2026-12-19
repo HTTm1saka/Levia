@@ -17,7 +17,6 @@ data class Panel(
     val options: DownloadOptions = DownloadOptions(),
     val problem: FailureCode? = null,
     val requests: List<RequestTrace> = emptyList(),
-    val encoders: List<AvcEncoder> = emptyList(),
     val offset: Int = 0,
     val selected: Map<Int, String> = emptyMap(),
     val poster: ByteArray? = null,
@@ -39,6 +38,8 @@ class Workspace(
     initialPresets: String = "{}",
     private val preconnect: Boolean = false,
     private val savePresets: (String) -> Unit = {},
+    initialAudio: String = "{}",
+    private val saveAudio: (String) -> Unit = {},
     private val saveSettings: (String) -> Unit = {},
 ) {
     private val presets = MutableStateFlow(kotlinx.serialization.json.Json.decodeFromString<Map<Website, SitePreset>>(initialPresets))
@@ -63,7 +64,18 @@ class Workspace(
         }
     }
 
-    private val saved = MutableStateFlow(EngineSettings.parse(initialSettings))
+    private val audioSettings = MutableStateFlow(kotlinx.serialization.json.Json.decodeFromString<AudioSettings>(initialAudio))
+    val audio = audioSettings.asStateFlow()
+
+    fun setAudio(value: AudioSettings) {
+        saveAudio(kotlinx.serialization.json.Json.encodeToString(value))
+        audioSettings.value = value
+    }
+
+    private val saved = MutableStateFlow(EngineSettings.parse(initialSettings, legacy = true))
+    init {
+        if (initialSettings != saved.value.preview()) saveSettings(saved.value.preview())
+    }
     val settings = saved.asStateFlow()
 
     fun applyOptions(raw: String): Boolean {
@@ -180,23 +192,12 @@ class Workspace(
 
     fun options(value: DownloadOptions) {
         mutable.update { it.copy(options = value) }
-        if (value.format in setOf(OutputFormat.MP4, OutputFormat.MKV) && mutable.value.encoders.isEmpty()) {
-            scope.launch {
-                try {
-                    val available = queue.encoders()
-                    mutable.update { it.copy(encoders = available) }
-                } catch (failure: RavenException) {
-                    problem(failure.code)
-                }
-            }
-        }
     }
 
-    fun submit(local: String? = null) {
+    fun submit() {
         val current = mutable.value
         if (current.submitting) return
         val links = when {
-            local != null -> listOf(SourceLink(local, Website.LOCAL))
             current.selection != null -> listOf(current.selection)
             else -> WebLinks.parse(current.text)
         }
@@ -204,19 +205,19 @@ class Workspace(
         val session = prepared
         prepared = null
         mutable.update { it.copy(submitting = true) }
-        val options = if (local != null) current.options.copy(format = current.options.format ?: OutputFormat.GIF) else current.options
+        val options = current.options
         scope.launch {
             try {
-                if (current.selected.isNotEmpty() && current.selection != null && local == null) {
+                if (current.selected.isNotEmpty() && current.selection != null) {
                     session?.abandon()
                     for ((index, id) in current.selected.toSortedMap()) {
-                        val selected = options.copy(mediaIndex = index, mediaId = id.takeIf { it.isNotEmpty() }, engine = saved.value)
+                        val selected = options.copy(mediaIndex = index, mediaId = id.takeIf { it.isNotEmpty() }, engine = saved.value, audio = audio.value)
                         queue.submit(current.selection, selected)
                     }
                 } else {
                     for (link in links) {
-                        val chosen = if (current.selection == null && local == null) presetFor(link.website).snapshot() else options
-                        queue.submit(link, chosen.copy(engine = saved.value), session, current.requests)
+                        val chosen = if (current.selection == null) presetFor(link.website).snapshot() else options
+                        queue.submit(link, chosen.copy(engine = saved.value, audio = audio.value), session, current.requests)
                     }
                 }
                 mutable.value = Panel(page = Label.TASKS)
@@ -232,10 +233,15 @@ class Workspace(
     private val checks = MutableStateFlow<Map<String, Label>>(emptyMap())
     val fileChecks = checks.asStateFlow()
 
+    fun redownload(state: TaskState, format: OutputFormat, quality: Quality) {
+        scope.launch { queue.retry(state.spec.id, replacement = format, quality = quality) }
+    }
+
     fun perform(state: TaskState, action: Label) {
         scope.launch {
             val id = state.spec.id
             when (action) {
+                Label.CONFIRM_MIXED -> queue.retry(id, confirmMixed = true)
                 Label.PAUSE -> queue.stop(id, false)
                 Label.CANCEL -> queue.stop(id, true)
                 Label.LOG_TRACE_RETRY -> queue.retry(id, traceOnce = true)
@@ -256,13 +262,25 @@ class Workspace(
     }
 }
 
-fun TaskState.actions(): List<Label> = when (stage) {
-    Stage.COMPLETED -> listOf(Label.OPEN, Label.CHECK, Label.REMOVE)
-    Stage.CANCELED -> listOf(Label.RETRY, Label.REMOVE)
-    Stage.FAILED -> listOf(Label.RETRY, Label.CANCEL)
-    Stage.PAUSED -> listOf(Label.RESUME, Label.CANCEL)
-    Stage.FINALIZING, Stage.CANCELING, Stage.PAUSING -> emptyList()
-    else -> listOf(Label.PAUSE, Label.CANCEL)
+val TaskState.retired get() = spec.source.website == Website.LOCAL ||
+    spec.options.format?.retired == true || checkpoint?.format?.retired == true
+
+val TaskState.canReselect get() = spec.source.website != Website.LOCAL &&
+    stage in setOf(Stage.FAILED, Stage.PAUSED, Stage.CANCELED) &&
+    (retired || failure in setOf(FailureCode.INCOMPATIBLE, FailureCode.SELECTION, FailureCode.UNSUPPORTED, FailureCode.SUBTITLE))
+
+fun TaskState.actions(): List<Label> = when {
+    retired && stage == Stage.CANCELED -> listOf(Label.REMOVE)
+    retired && stage != Stage.COMPLETED -> listOf(Label.CANCEL)
+    stage == Stage.PAUSED && failure == FailureCode.MIXED_AUDIO -> listOf(Label.CONFIRM_MIXED, Label.CANCEL)
+    else -> when (stage) {
+        Stage.COMPLETED -> listOf(Label.OPEN, Label.CHECK, Label.REMOVE)
+        Stage.CANCELED -> listOf(Label.RETRY, Label.REMOVE)
+        Stage.FAILED -> listOf(Label.RETRY, Label.CANCEL)
+        Stage.PAUSED -> listOf(Label.RESUME, Label.CANCEL)
+        Stage.FINALIZING, Stage.CANCELING, Stage.PAUSING -> emptyList()
+        else -> listOf(Label.PAUSE, Label.CANCEL)
+    }
 }
 
 fun List<TaskState>.forPage(page: Label) = when (page) {

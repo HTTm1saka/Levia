@@ -51,7 +51,7 @@ data class Progress(
 @Serializable
 enum class FailureCode {
     INVALID_LINK, PRIVATE_NETWORK, VPN_ROUTE, SYSTEM_PROXY, TLS, COMPONENT_UNAVAILABLE, NETWORK, UNAVAILABLE, SELECTION,
-    UNSUPPORTED, STORAGE, PROCESS, VERIFICATION, INTERRUPTED, CLEANUP
+    MIXED_AUDIO, INCOMPATIBLE, REMOVED, SUBTITLE, UNSUPPORTED, STORAGE, PROCESS, VERIFICATION, INTERRUPTED, CLEANUP
 }
 
 class RavenException(val code: FailureCode, val detail: NetworkDetail? = null) : Exception(code.name)
@@ -62,7 +62,7 @@ data class Artifact(val name: String, val location: String, val bytes: Long, val
 @Serializable
 data class CachedStream(val relativeName: String, val size: Long, val sha256: String) {
     init {
-        require(relativeName == "local.media" ||
+        require(relativeName == "local.media" || relativeName.matches(Regex("""subtitle\.[a-z0-9]{1,6}""")) ||
             relativeName.matches(Regex("""stream-[01]-[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}/raw\.[a-z0-9]{1,12}""")))
         require(size > 0 && sha256.matches(Regex("[a-f0-9]{64}")))
     }
@@ -73,7 +73,8 @@ data class SourceCheckpoint(
     val streams: List<CachedStream>,
     val base: String,
     val format: OutputFormat,
-    val mergeAsMp4: Boolean,
+    val mergeAsMp4: Boolean = false, // Read legacy checkpoints only.
+    val subtitle: CachedStream? = null,
 ) {
     init {
         require(streams.size in 1..2)
@@ -92,7 +93,7 @@ data class TaskState(
     val events: List<TaskEvent> = emptyList(),
     val requests: List<RequestTrace> = emptyList(),
     val checkpoint: SourceCheckpoint? = null,
-    val softwareFallback: Boolean = false,
+    val previousArtifacts: List<Artifact> = emptyList(),
 )
 
 fun interface LinkNormalizer {

@@ -14,8 +14,8 @@ android {
         minSdk = 31
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 12
-        versionName = "0.1.0-beta"
+        versionCode = 13
+        versionName = "0.1.0-beta.lean"
 
     }
 
@@ -58,6 +58,12 @@ kotlin {
 }
 
 dependencies {
+    implementation(files("libs/next-main-lib.aar", if (providers.gradleProperty("emulatorTest").isPresent) "libs/next-emulator.aar" else "libs/next-natives.aar"))
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
+    implementation("com.fasterxml.jackson.core:jackson-annotations:2.23")
+    implementation("commons-io:commons-io:2.22.0")
+    implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("org.tukaani:xz:1.10")
     androidTestCompileOnly("com.google.errorprone:error_prone_annotations:2.36.0")
     androidTestImplementation(libs.androidx.runner)
     androidTestImplementation(libs.androidx.junit)
@@ -65,9 +71,4 @@ dependencies {
     implementation(libs.coroutines.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.material3)
-    implementation(libs.youtubedl.android)
-    implementation(libs.youtubedl.ffmpeg)
-    implementation(libs.youtubedl.aria2c)
 }
-
-

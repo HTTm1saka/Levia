@@ -804,6 +804,74 @@ class EngineLog:
         pass
 
 
+def subtitle_tracks(info):
+    # Signed URLs stay inside this extractor session. Only direct text tracks qualify.
+    for key in ("subtitles", "automatic_captions"):
+        for language, rows in (info.get(key) or {}).items():
+            if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", language) or language == "live_chat":
+                continue
+            seen = set()
+            for row in rows:
+                ext = row.get("ext")
+                if ext not in {"srt", "vtt", "ass", "ssa", "ttml", "json3", "srv1", "srv2", "srv3", "lrc"} or ext in seen:
+                    continue
+                if row.get("has_drm") or row.get("fragments") or row.get("protocol") not in (None, "https", "http"):
+                    continue
+                if not (row.get("data") or row.get("url")):
+                    continue
+                seen.add(ext)
+                yield {"language": language, "ext": ext, "automatic": key == "automatic_captions"}, row
+
+
+def valid_json_subtitle(text):
+    try:
+        value = json.loads(text)
+        return isinstance(value, dict) and isinstance(value.get("events"), list)
+    except (ValueError, TypeError):
+        return False
+
+
+def save_subtitle(downloader, info, selection):
+    from yt_dlp.networking import Request
+    limit = 16 * 1024 * 1024
+    if not isinstance(selection, dict):
+        return False
+    selection.setdefault("automatic", False)
+    row = next((row for track, row in subtitle_tracks(info) if track == selection), None)
+    if row is None:
+        return False
+    if row.get("data"):
+        data = row["data"].encode("utf-8")
+    else:
+        # Reuse the selected extractor's headers without exposing them to Kotlin or logs.
+        url = row["url"]
+        parsed = urlsplit(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+            return False
+        remote_url(url)
+        headers = row.get("http_headers") or {}
+        with downloader.urlopen(Request(url, headers=headers)) as response:
+            data = response.read(limit + 1)
+    if not data or len(data) > limit:
+        return False
+    text = data.decode("utf-8-sig", "replace").strip()
+    ext = selection["ext"]
+    if not (ext == "vtt" and text.startswith("WEBVTT")
+            or ext == "srt" and re.search(r"\d+:\d+:\d+[,.]\d+\s+-->", text)
+            or ext in ("ssa", "ass") and "[Events]" in text
+            or ext == "ttml" and re.search(r"<(?:\w+:)?tt[\s>]", text)
+            or ext.startswith("srv") and re.search(r"<(?:timedtext|transcript)[\s>]", text)
+            or ext == "lrc" and re.search(r"\[\d+:\d+", text)
+            or ext == "json3" and valid_json_subtitle(text)):
+        return False
+    temp = Path("subtitle.part")
+    temp.unlink(missing_ok=True)
+    with temp.open("xb") as out:
+        out.write(data)
+    temp.replace("subtitle." + ext)
+    return True
+
+
 def safe_media(info, evidence, depth=0):
     fields = ("format_id", "ext", "vcodec", "acodec", "width", "height", "fps",
               "filesize", "filesize_approx", "language")
@@ -826,6 +894,7 @@ def safe_media(info, evidence, depth=0):
         "x_type": evidence.get(media_id),
         "extractor": info.get("extractor_key"),
         "formats": formats,
+        "subtitles": [] if depth else [t for t, _ in subtitle_tracks(info)][:3000],
         "entries": children,
         "has_more": len(children) == 51,
     }
@@ -1097,7 +1166,12 @@ def acquire(downloader, info, evidence, args):
         return 1
     with route_lock:
         print("RAVEN_SELECT:" + json.dumps(safe_media(info, evidence), ensure_ascii=True), flush=True)
-        ids = json.loads(sys.stdin.readline(512))
+        ids = json.loads(sys.stdin.readline(1024))
+    if isinstance(ids, dict):
+        if not save_subtitle(downloader, info, ids.get("subtitle")):
+            emit("error", "SUBTITLE")
+            return 1
+        ids = ids.get("streams")
     if not isinstance(ids, list) or not 1 <= len(ids) <= 2 or len(set(ids)) != len(ids):
         emit("error", "SELECTION")
         return 1

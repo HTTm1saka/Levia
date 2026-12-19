@@ -25,10 +25,10 @@ data class EngineSettings(val values: Map<EngineOption, Int> = emptyMap()) {
         values[option]?.let { listOf(option.token, it.toString()) } ?: emptyList()
     }
 
-    fun preview(): String = tokens(*EngineOption.entries.toTypedArray()).joinToString(" ")
+    fun preview(): String = tokens(EngineOption.RATE, EngineOption.TIMEOUT, EngineOption.FRAGMENTS).joinToString(" ")
 
     companion object {
-        fun parse(input: String): EngineSettings {
+        fun parse(input: String, legacy: Boolean = false): EngineSettings {
             require(input.length <= 512)
             if (input.isBlank()) return EngineSettings()
             val tokens = input.trim().split(Regex("\\s+"))
@@ -39,7 +39,9 @@ data class EngineSettings(val values: Map<EngineOption, Int> = emptyMap()) {
                 require(option !in values && raw.matches(Regex("[0-9]{1,10}")))
                 values[option] = raw.toInt()
             }
-            return EngineSettings(values)
+            val download = values.filterKeys { it.token.startsWith("--") }
+            require(legacy || download.size == values.size)
+            return EngineSettings(download)
         }
     }
 }

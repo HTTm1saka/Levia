@@ -47,14 +47,25 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
                 }
             } else {
                 if (media.type.kind == MediaKind.UNKNOWN) item { Text(strings[Label.UNKNOWN]) }
-                item { FormatSettings(panel, workspace, strings, false) }
+                item { FormatSettings(panel, workspace, strings) }
                 if (options.output(media) == OutputFormat.GIF) item { GifSettings(options, workspace, strings) }
-                item { Command(strings[Label.ADD], true) { workspace.submit() } }
+                item {
+                    val format = options.previewFormat(media)
+                    val title = if (format == OutputFormat.SOURCE) strings[Label.AUTO] else format.title
+                    Command(strings[Label.ADD] + " · " + title, true) { workspace.submit() }
+                }
+                item { Text(strings[if (media.subtitles.isEmpty()) Label.NO_SUBS else Label.SUBTITLES]) }
+                if (media.subtitles.isNotEmpty()) item {
+                    Command(strings[Label.OFF], options.subtitle == null) { workspace.options(options.copy(subtitle = null)) }
+                }
+                items(media.subtitles) { track ->
+                    Command(track.description(strings), options.subtitle == track) { workspace.options(options.copy(subtitle = track)) }
+                }
                 item { Text(strings[Label.STREAM], fontSize = 18.sp) }
                 item { Command(strings[Label.AUTO], options.streams.isEmpty()) { workspace.options(options.copy(streams = emptyList())) } }
-                items(media.streams.reversed()) { stream ->
+                items(media.choices(options)) { stream ->
                     Command(stream.description(), stream.id in options.streams) {
-                        workspace.options(options.copy(streams = listOf(stream.id)))
+                        workspace.options(options.withStream(stream))
                     }
                 }
             }
@@ -63,26 +74,23 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
 }
 
 @Composable
-fun FormatSettings(panel: Panel, workspace: Workspace, strings: Strings, local: Boolean) {
+fun FormatSettings(panel: Panel, workspace: Workspace, strings: Strings) {
     val options = panel.options
-    val selected = options.format ?: if (local) OutputFormat.GIF else null
+    val selected = options.format
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(strings[Label.PREVIEW])
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!local) Command(strings[Label.AUTO], selected == null) { workspace.options(options.copy(format = null)) }
-            for (format in OutputFormat.entries) {
-                if (local && format == OutputFormat.SOURCE) continue
-                Command(if (format == OutputFormat.SOURCE) strings[Label.SOURCE] else format.name, selected == format) {
-                    workspace.options(options.copy(format = format))
+            Command(strings[Label.AUTO], selected == null) { workspace.options(options.withFormat(null)) }
+            for (format in outputs) {
+                Command(format.title, selected == format) {
+                    workspace.options(options.withFormat(format))
                 }
             }
         }
-        if (selected in setOf(OutputFormat.MP4, OutputFormat.MKV)) {
-            Text(strings[Label.ENCODER])
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (encoder in listOf(AvcEncoder.AUTO) + panel.encoders) {
-                    Command(encoder.name, options.encoder == encoder) { workspace.options(options.copy(encoder = encoder)) }
-                }
+        Text(strings[Label.QUALITY])
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (quality in Quality.entries) Command(strings[quality.label], options.quality == quality) {
+                workspace.options(options.withQuality(quality))
             }
         }
     }
@@ -92,9 +100,6 @@ fun FormatSettings(panel: Panel, workspace: Workspace, strings: Strings, local: 
 fun GifSettings(options: DownloadOptions, workspace: Workspace, strings: Strings) {
     val gif = options.gif
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Choice(strings[Label.LOOPS], listOf(0, 1, 2, 3, 5), gif.loops, strings) {
-            workspace.options(options.copy(gif = gif.copy(loops = requireNotNull(it))))
-        }
         if (workspace.panel.value.selection != null) {
             Command(strings[Label.KEEP], gif.keepSource) { workspace.options(options.copy(gif = gif.copy(keepSource = !gif.keepSource))) }
         }
@@ -103,9 +108,6 @@ fun GifSettings(options: DownloadOptions, workspace: Workspace, strings: Strings
         }
         Choice(strings[Label.FPS], listOf(null, 10, 15, 24, 30), gif.fps, strings) {
             workspace.options(options.copy(gif = gif.copy(fps = it)))
-        }
-        Choice(strings[Label.COLORS], listOf(32, 64, 128, 256), gif.colors, strings) {
-            workspace.options(options.copy(gif = gif.copy(colors = requireNotNull(it))))
         }
     }
 }

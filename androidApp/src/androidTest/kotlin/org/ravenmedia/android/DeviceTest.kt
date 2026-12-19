@@ -47,6 +47,53 @@ class DeviceTest {
         error("Home control unavailable $seen")
     }
 
+    @Test fun recentSheetTouchesImeAndWaitsToExpand() {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            fun tap(node: android.view.accessibility.AccessibilityNodeInfo) {
+                val bounds = android.graphics.Rect().also { node.getBoundsInScreen(it) }
+                val start = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                        bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                    event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+                    finally { event.recycle() }
+                }
+            }
+            fun keyboardHeight(): Int {
+                var height = 0
+                activity.onActivity { screen ->
+                    val view = screen.window.decorView
+                    val ime = view.rootWindowInsets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+                    if (ime > 0) height = view.height - ime
+                }
+                return height
+            }
+            instrumentation.waitForIdleSync()
+            repeat(2) {
+                waitForHomeNode { it.text?.toString() in setOf(Label.RECENT.zh, Label.RECENT.en) }
+                SystemClock.sleep(600)
+                tap(waitForHomeNode { it.actionList.contains(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT) })
+                activity.onActivity { it.window.insetsController?.show(android.view.WindowInsets.Type.ime()) }
+                val end = SystemClock.elapsedRealtime() + 8000
+                while (keyboardHeight() == 0 && SystemClock.elapsedRealtime() < end) SystemClock.sleep(80)
+                SystemClock.sleep(500)
+                val top = keyboardHeight()
+                assertTrue("Enable the on-screen keyboard on the test device", top > 0)
+                val header = waitForHomeNode { it.text?.toString() in setOf(Label.RECENT.zh, Label.RECENT.en) }
+                val rect = android.graphics.Rect().also { header.parent.getBoundsInScreen(it) }
+                android.util.Log.i("LeviaSheet", "panel bottom=${rect.bottom}, IME top=$top")
+                assertEquals(top.toDouble(), rect.bottom.toDouble(), 1.0)
+                tap(waitForHomeNode { it.contentDescription?.toString() in setOf(Label.EXPAND.zh, Label.EXPAND.en) })
+                waitForHomeNode { it.contentDescription?.toString() in setOf(Label.COLLAPSE.zh, Label.COLLAPSE.en) }
+                assertEquals(0, keyboardHeight())
+                SystemClock.sleep(400)
+                tap(waitForHomeNode { it.contentDescription?.toString() in setOf(Label.COLLAPSE.zh, Label.COLLAPSE.en) })
+                SystemClock.sleep(400)
+            }
+        }
+    }
+
     @Test fun recentSheetSnapsInBothDirections() {
         ActivityScenario.launch(MainActivity::class.java).use {
             fun header(): android.graphics.Rect {
@@ -136,8 +183,11 @@ class DeviceTest {
                 }
                 assertTrue(input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, text))
                 waitForHomeNode { it.isEditable && it.text?.toString()?.contains("Second") == true }
-                var button = waitForHomeNode { it.text?.toString() in setOf(Label.DOWNLOAD.en, Label.DOWNLOAD.zh) }
-                while (!button.isClickable && button.parent != null) button = button.parent
+                // Wait for the enabled semantics tree after the paste state has recomposed.
+                val button = waitForHomeNode { node ->
+                    node.isEnabled && node.isClickable &&
+                        findNode(node) { it.text?.toString() in setOf(Label.DOWNLOAD.en, Label.DOWNLOAD.zh) } != null
+                }
                 assertTrue(button.isEnabled)
                 assertTrue(button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
                 waitForHomeNode { it.text?.toString() in setOf(Label.DOWNLOAD_SETTINGS.en, Label.DOWNLOAD_SETTINGS.zh) }
@@ -151,7 +201,7 @@ class DeviceTest {
     @Test fun pasteStartsLookupButNeverSubmitsWithoutConfirmation() = runBlocking {
         val root = Files.createTempDirectory(context.cacheDir.toPath(), "preview")
         val tools = prepareComponents(context) { "deny PROXY_PORT_MISMATCH" }
-        val pipeline = Pipeline(root, tools, AndroidFiles(context.contentResolver)) { _, _ -> error("local input") }
+        val pipeline = Pipeline(root, tools, AndroidFiles(context.contentResolver))
         val queue = TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 1)
         try {
             val before = queue.states.value.size
@@ -304,7 +354,7 @@ class DeviceTest {
                 else -> "deny"
             }
         }
-        val pipeline = Pipeline(root, tools, AndroidFiles(resolver)) { _, _ -> error("unexpected local input") }
+        val pipeline = Pipeline(root, tools, AndroidFiles(resolver))
         val queue = TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 1)
         try {
             val id = queue.submit(SourceLink("https://bili2233.cn/secretID?token=synthetic", Website.OTHER))
@@ -358,7 +408,7 @@ class DeviceTest {
         val resolver = context.contentResolver
         val records = AndroidTasks(context)
         val tools = prepareComponents(context) { "deny PROXY_PORT_MISMATCH" }
-        val pipeline = Pipeline(root, tools, AndroidFiles(resolver)) { _, _ -> error("unexpected local input") }
+        val pipeline = Pipeline(root, tools, AndroidFiles(resolver))
         val queue = TaskQueue(ProtectedTasks(records, AndroidProtection()), pipeline, 1)
         try {
             val id = queue.submit(SourceLink("https://example.org/sample.mp4?token=synthetic", Website.OTHER))
@@ -398,9 +448,16 @@ class DeviceTest {
             val script = work.resolve("range_fixture.py")
             instrumentation.context.assets.open("range_fixture.py").use { Files.copy(it, script) }
             val source = work.resolve("owned.mp4")
-            assertEquals(0, tools.processes.execute(tools.ffmpeg, listOf("-nostdin", "-v", "error", "-f", "lavfi",
-                "-i", "testsrc2=size=640x360:duration=5:rate=24", "-vf", "noise=alls=32:allf=t",
-                "-c:v", "mpeg4", "-q:v", "2", source.toString()), work, 60000) {})
+            Files.newOutputStream(source).use { out ->
+                instrumentation.context.assets.open("motion.mp4").use { it.copyTo(out) }
+                // Pad the synthetic clip past the range threshold without an encoder in the app.
+                java.io.DataOutputStream(out).apply {
+                    writeInt(12 * 1024 * 1024 + 8)
+                    writeBytes("free")
+                    val block = ByteArray(65536)
+                    repeat(192) { write(block) }
+                }
+            }
             val output = StringBuilder()
             val code = tools.processes.execute(tools.python, listOf("-s", "-B", script.toString(),
                 tools.bridge.toString(), tools.ytDlpArchive.toString(), requireNotNull(tools.aria2c).toString()),
@@ -426,8 +483,7 @@ class DeviceTest {
             val version = YtDlp(binaries).version(work)
             assertTrue(version.matches(Regex("[0-9]{4}[.][0-9]{1,2}[.][0-9]{1,2}.*")))
             val input = work.resolve("clip.mp4")
-            assertEquals(0, binaries.processes.execute(binaries.ffmpeg, listOf("-nostdin", "-f", "lavfi",
-                "-i", "testsrc2=size=128x96:duration=2:rate=8", "-c:v", "mpeg4", input.toString()), work, 30000) {})
+            instrumentation.context.assets.open("motion.mp4").use { Files.copy(it, input) }
             val gif = work.resolve("output.gif")
             val processor = Ffmpeg(binaries)
             processor.gif(input, gif, GifOptions(fps = 4))
@@ -451,5 +507,3 @@ class DeviceTest {
         Unit
     }
 }
-
-

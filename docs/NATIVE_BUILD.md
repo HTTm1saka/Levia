@@ -1,0 +1,30 @@
+# Levia 本地构建
+
+在项目根目录使用 Python 3.10+ 执行 `python scripts/restore-native.py`。本机的 `build/levia/runtime-inputs.zip` SHA-256 为 `625e5be84cdf888cf4fda307f817abbc081cccb3f810ed844250e5fcc1166b55`。可用第一个参数指定其他路径。脚本按 scripts/native-inputs.sha256 校验全部 18 个文件后恢复三个 AAR、14 个 Windows 组件及旧版声明包。会替换同路径不同内容的文件，请先另存自行编译的版本。
+
+二进制输入未入库。干净检出需另备本地归档。CI 支持仓库变量 LEVIA_RUNTIME_URL 指向同内容的 HTTPS 归档，目前未发布归档、未配置远端，直接运行可能缺少输入。不要在变量中放入凭据。
+
+使用 PowerShell 7.4+、Temurin 17、SDK Platform 37.0、Build Tools 36.0.0，设置 JAVA_HOME 和 ANDROID_HOME。使用 Windows x64 和 WiX 构建 MSI。
+
+```powershell
+python scripts/restore-native.py
+./scripts/Prepare-Windows.ps1
+./.raven-dev/python/python.exe -B fixtures/test_engine.py -v
+./gradlew.bat :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test
+./gradlew.bat :androidApp:assembleDebug :androidApp:lintDebug -Pcompact
+./gradlew.bat :windowsApp:createDistributable :windowsApp:packageMsi
+./scripts/Test-Windows.ps1
+```
+
+输出位于 androidApp/build/outputs/apk/debug 和 windowsApp/build/compose/binaries/main/msi。另测 API 31 时在隔离模拟器启用软键盘，运行 `./gradlew.bat :androidApp:connectedDebugAndroidTest -PemulatorTest -PdeviceSuite`。模拟器使用独立上游 x86_64 库，构建前另存 ARM64 包。
+
+## 原生来源与重编
+
+- Android Next 源码 ba0ca5e71bdfc5664311aeb0df11a9e70f7c53c2。主库与模拟器 AAR 来自 build/license-audit/android-next。ARM64 基线来自[成功运行](https://github.com/HTTm1saka/Levia/actions/runs/50037073582)提交 628d2096b41f2b2777699bbd51c6617051adcef3，工件 17120093229。build/levia/17120093229.zip 的 SHA-256 为 270c21ceff7820a5c136b773cb7879d849afb1ba76308417ff740004053653bf。原 natives-release.aar 为 9b5858dbb062813401cf142665cc1c9d7b7b5398f5d117958057241d0f346c09。用 `python scripts/verify-android-runtime.py build/levia/native --xz C:/msys64/usr/bin/xz.exe` 核验来源及 84 个 ELF 的架构和对齐。基线 FFmpeg 9.0.2。
+- 两端使用 MSYS2 9.1-3 源码包内 ffmpeg-9.1.tar.xz，SHA-256 为 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433。精确 configure 选项见 scripts/build-media.sh。使用 MSYS2 Bash、GCC 15.2 UCRT、make、diffutils、pkgconf、nasm、xz。将两个构建 shell 脚本和 ffmpeg-9.1 源码目录置于同一工作目录。
+- Windows 将 MSYS2 UCRT64 包 libgcc、libwinpthread、mpg123、dav1d、lame、opus 解到 tool/ucrt64，添加 tool/usr/bin 和 tool/ucrt64/bin 到 PATH。新建 win 目录，在其中运行 `bash ../build-media.sh`，仅复制 out/bin 下的 EXE 和 DLL 到 .raven-dev/media。
+- Android 在工作目录展开 NDK r30 Windows 30.0.16248370、dav1d 1.5.3、LAME 3.100 和 Opus 1.6.1。在 venv 安装 Meson 1.12.1、CMake 4.5.1 和 Ninja 1.13.2。运行 `bash build-arm-codecs.sh`，新建 android 目录，在其中运行 `bash ../build-media.sh arm`。回到仓库，使用实际路径执行 `python scripts/package-next.py ORIGINAL_AAR STAGE/android/out androidApp/libs/next-natives.aar STAGE/android-ndk-r30/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-nm.exe`。保留 aria2 所需 libc++，检查启动器依赖符号和 16 KiB 对齐。自行重编的二进制需单独核对，不能假定逐字节相同。
+
+## 分发限制
+
+两端 FFmpeg 配置报告 LGPL 2.1 或更高，保留文件和管道、复制封装、音频及 GIF 处理，编码器为 AAC、libmp3lame、libopus、FLAC、GIF。关闭 FFmpeg 网络、硬件加速、普通视频编码及播放器。Android 启用 zlib，Windows 缺少 PNG/APNG 解码。LAME、mpg123 属 LGPL 系列，Opus、dav1d 使用 BSD 类许可，另需核对 GCC 运行库例外和 winpthreads 声明。Android 解包依赖含 Apache Commons Compress、Commons IO、Jackson 和 XZ。历史 Beta 声明包未覆盖全部变化，公开分发前还需补齐精确版本的许可证、对应源码、重链接材料和依赖审查。

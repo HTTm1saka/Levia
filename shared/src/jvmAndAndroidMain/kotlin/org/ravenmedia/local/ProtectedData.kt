@@ -20,7 +20,7 @@ class ProtectedTasks(
                 protection.decrypt(Base64.getDecoder().decode(stored.removePrefix("v1:"))).decodeToString()
             } else {
                 // Internal prototype queues stored unencrypted JSON. Migrate on first read.
-                val state = kotlinx.serialization.json.Json.decodeFromString<org.ravenmedia.core.TaskState>(stored)
+                val state = taskJson.decodeFromString<org.ravenmedia.core.TaskState>(stored)
                 save(state.spec.id, stored)
                 stored
             }

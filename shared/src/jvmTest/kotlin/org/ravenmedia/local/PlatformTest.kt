@@ -83,7 +83,7 @@ class PlatformTest {
         for (id in listOf("--exec", "a+b", "a/b", "a\nb", "all[ext=mp4]")) {
             assertFailsWith<IllegalArgumentException> { DownloadOptions(streams = listOf(id)) }
         }
-        assertFailsWith<IllegalArgumentException> { GifOptions(colors = 17) }
+        assertFailsWith<IllegalArgumentException> { AudioSettings(mp3 = 17) }
         assertFailsWith<IllegalArgumentException> { GifOptions(width = -1) }
     }
 }

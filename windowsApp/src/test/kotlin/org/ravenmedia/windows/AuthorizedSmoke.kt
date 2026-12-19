@@ -16,7 +16,7 @@ fun main() = runBlocking {
     try {
         val tools = components(work)
         val pipeline = Pipeline(Files.createDirectory(work.resolve("work")), tools,
-            WindowsFiles { work.resolve("published") }) { _, _ -> error("Expected a network input") }
+            WindowsFiles { work.resolve("published") })
         val media = pipeline.preview(link)
         println("Kind=${media.type.kind} evidence=${media.type.evidence} streams=${media.streams.size}")
         val state = TaskQueue(ProtectedTasks(WindowsTasks(work.resolve("queue.db")), WindowsProtection), pipeline, 1).use { queue ->

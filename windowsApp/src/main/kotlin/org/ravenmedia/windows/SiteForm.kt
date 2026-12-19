@@ -32,7 +32,15 @@ fun SiteForm(workspace: Workspace, strings: Strings) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (quality in Quality.entries) {
-                Command(strings[quality.label], preset.quality == quality) { workspace.preset(site, preset.copy(quality = quality)) }
+                Command(strings[quality.label], preset.quality == quality) { workspace.preset(site, preset.copy(quality = quality, format = preset.snapshot().withQuality(quality).format)) }
+            }
+        }
+        Text(strings[Label.PREVIEW])
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (format in listOf(null) + outputs) {
+                val title = format?.title ?: strings[Label.AUTO]
+                val next = preset.copy(format = format, quality = preset.snapshot().withFormat(format).quality)
+                Command(title, preset.format == format) { workspace.preset(site, next) }
             }
         }
         if (site == Website.X) {

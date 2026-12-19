@@ -73,6 +73,12 @@ val compressRuntime = tasks.register<Exec>("compressRuntime") {
     inputs.file(jdk.file("release"))
     inputs.property("modules", runtimeModules)
     outputs.dir(target)
+    // The system Visual C++ Redistributable supplies these DLLs on Windows.
+    val systemCrt = listOf("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+    inputs.property("systemCrt", systemCrt)
+    doLast {
+        systemCrt.forEach { target.resolve("bin").resolve(it).let { dll -> if (dll.exists()) check(dll.delete()) } }
+    }
     doFirst {
         check(target.canonicalFile == expected && target.toPath().startsWith(projectDir.toPath()))
         if (target.exists()) check(target.deleteRecursively())
@@ -93,16 +99,17 @@ afterEvaluate {
 val stageComponents = tasks.register<Sync>("stageComponents") {
     val localTools = rootProject.layout.projectDirectory.dir(".raven-dev")
     from(localTools) {
-        include("node/node.exe", "python/**", "ffmpeg/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe",
-            "ffmpeg/ffmpeg-9.1-essentials_build/bin/ffprobe.exe")
-        exclude("python/python.zip", "**/__pycache__/**")
+        include("node/node.exe", "python/**", "media/ffmpeg.exe",
+            "media/ffprobe.exe", "media/*.dll")
+        exclude("python/python.zip", "**/__pycache__/**", "python/msvcp140.dll", "python/vcruntime140.dll", "python/vcruntime140_1.dll")
         into("common/components")
     }
+    from(localTools.file("Levia-Third-Party-Notices.zip")) { into("common/licenses") }
     into(layout.buildDirectory.dir("tools"))
     doFirst {
         check(localTools.file("node/node.exe").asFile.isFile && localTools.file("python/python.exe").asFile.isFile &&
-            localTools.file("ffmpeg/ffmpeg-9.1-essentials_build/bin/ffprobe.exe").asFile.isFile &&
-            localTools.file("ffmpeg/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe").asFile.isFile) {
+            localTools.file("media/ffprobe.exe").asFile.isFile &&
+            localTools.file("media/ffmpeg.exe").asFile.isFile) {
             "Run scripts/Prepare-Windows.ps1 before packaging."
         }
     }

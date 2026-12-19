@@ -14,6 +14,7 @@ import org.ravenmedia.local.*
 class AuthorizedSmoke {
     @Test fun animatedX() = sampleTest(Website.X)
     @Test fun biliVideo() = sampleTest(Website.BILIBILI)
+    @Test fun youtubeVideo() = sampleTest(Website.YOUTUBE)
     @Test fun biliPreview() = sampleTest(Website.BILIBILI, true)
 
     private fun sampleTest(site: Website, preview: Boolean = false) = runBlocking {
@@ -33,7 +34,7 @@ class AuthorizedSmoke {
             else policy(query)
         }
         try {
-            val pipeline = Pipeline(work, tools, AndroidFiles(context.contentResolver)) { _, _ -> error("local") }
+            val pipeline = Pipeline(work, tools, AndroidFiles(context.contentResolver))
             val queue = TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 1,
                 appBuild = appBuildId())
             queue.use {
@@ -57,7 +58,7 @@ class AuthorizedSmoke {
                     workspace.openDownload()
                     workspace.submit()
                     withTimeout(10_000) { queue.states.first { it.size > before }.first().spec.id }
-                } else queue.submit(source)
+                } else queue.submit(source, if (site == Website.YOUTUBE) DownloadOptions(quality = Quality.DATA_SAVER) else DownloadOptions())
                 val state = withTimeout(240_000) {
                     queue.states.first { rows -> rows.any { it.spec.id == id && it.stage in setOf(Stage.COMPLETED, Stage.FAILED) } }
                         .single { it.spec.id == id }

@@ -4,7 +4,7 @@ $project = Split-Path $PSScriptRoot
 $executable = (Resolve-Path (Join-Path $project 'windowsApp/build/compose/binaries/main/app/Levia/Levia.exe')).Path
 $resources = Join-Path (Split-Path $executable) 'app/resources/components'
 $python = Join-Path $resources 'python/python.exe'
-$ffmpeg = Join-Path $resources 'ffmpeg/ffmpeg-9.1-essentials_build/bin'
+$ffmpeg = Join-Path $resources 'media'
 & $python -V
 if ($LASTEXITCODE) { throw 'Python unavailable' }
 & "$ffmpeg/ffprobe.exe" -version | Select-Object -First 1

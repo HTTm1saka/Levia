@@ -47,6 +47,7 @@ data class MediaItem(
     val entries: List<MediaItem> = emptyList(),
     val website: Website? = null,
     val position: Int? = null,
+    val subtitles: List<SubtitleTrack> = emptyList(),
 )
 
 @Serializable
@@ -55,35 +56,38 @@ enum class OutputFormat(val suffix: String, val audioOnly: Boolean = false) {
     MP3("mp3", true), FLAC("flac", true), OPUS("opus", true), AAC("m4a", true)
 }
 
+val outputs = listOf(OutputFormat.MP4, OutputFormat.MKV, OutputFormat.AAC, OutputFormat.MP3,
+    OutputFormat.OPUS, OutputFormat.FLAC, OutputFormat.GIF)
+val OutputFormat.title get() = if (this == OutputFormat.AAC) "M4A (AAC)" else name
+val OutputFormat.retired get() = this != OutputFormat.SOURCE && this !in outputs
+
 @Serializable
-enum class AvcEncoder(val id: String) {
-    AUTO("auto"), NVIDIA("h264_nvenc"), INTEL("h264_qsv"), AMD("h264_amf"),
-    MEDIACODEC("h264_mediacodec"), CPU("libx264")
+data class SubtitleTrack(val language: String, val ext: String, val automatic: Boolean = false) {
+    init {
+        require(language.matches(Regex("[a-zA-Z0-9_-]{1,48}")))
+        require(ext in setOf("srt", "vtt", "ass", "ssa", "ttml", "json3", "srv1", "srv2", "srv3", "lrc"))
+    }
 }
 
 @Serializable
-enum class GifDither(val filterName: String) {
-    AUTOMATIC("sierra2_4a"), BAYER("bayer"), FLOYD_STEINBERG("floyd_steinberg"), NONE("none")
+data class AudioSettings(val aac: Int = 192, val mp3: Int = 320, val opus: Int = 160, val flac: Int = 5) {
+    init {
+        require(aac in 64..320 && mp3 in mp3Rates && opus in 32..320 && flac in 0..12)
+    }
+    companion object {
+        val mp3Rates = listOf(64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+    }
 }
 
 @Serializable
 data class GifOptions(
     val width: Int? = null,
     val fps: Int? = null,
-    val colors: Int = 256,
-    val loops: Int = 0,
-    val dither: GifDither = GifDither.AUTOMATIC,
-    val startMillis: Long? = null,
-    val durationMillis: Long? = null,
     val keepSource: Boolean = false,
 ) {
     init {
         require(width == null || width in 16..8192)
         require(fps == null || fps in 1..100)
-        require(colors in setOf(32, 64, 128, 256))
-        require(loops in -1..65535)
-        require(startMillis == null || startMillis >= 0)
-        require(durationMillis == null || durationMillis > 0)
     }
 }
 
@@ -93,7 +97,9 @@ data class DownloadOptions(
     val quality: Quality = Quality.BEST,
     val nameTemplate: String = "{title}",
     val engine: EngineSettings = EngineSettings(),
-    val encoder: AvcEncoder = AvcEncoder.AUTO,
+    val audio: AudioSettings = AudioSettings(),
+    val allowMixed: Boolean = false,
+    val subtitle: SubtitleTrack? = null,
     val streams: List<String> = emptyList(),
     val gif: GifOptions = GifOptions(),
     val mediaIndex: Int? = null,
@@ -106,6 +112,17 @@ data class DownloadOptions(
         require(streams.all { it.matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}")) })
     }
 
-    fun output(media: MediaItem): OutputFormat =
-        format ?: if (media.type.kind == MediaKind.ANIMATED_GIF) OutputFormat.GIF else OutputFormat.SOURCE
+    fun output(media: MediaItem): OutputFormat = when {
+        format?.audioOnly == true -> format
+        quality == Quality.AUDIO -> OutputFormat.AAC
+        format != null -> format
+        media.type.kind == MediaKind.ANIMATED_GIF -> OutputFormat.GIF
+        media.type.kind == MediaKind.AUDIO -> OutputFormat.AAC
+        else -> OutputFormat.SOURCE
+    }
+
+    fun withQuality(q: Quality) = copy(quality = q, streams = emptyList(),
+        format = format?.takeIf { it.audioOnly == (q == Quality.AUDIO) })
+    fun withFormat(f: OutputFormat?) = copy(format = f, streams = emptyList(),
+        quality = if (f?.audioOnly == true) Quality.AUDIO else if (quality == Quality.AUDIO) Quality.BEST else quality)
 }

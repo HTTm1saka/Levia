@@ -10,9 +10,8 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
-import com.yausername.aria2c.Aria2c
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.youtubedl_android.YoutubeDL
+import org.foss.youtube.next.YoutubeDL
+import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Paths
 import kotlinx.coroutines.sync.Mutex
@@ -101,33 +100,26 @@ class AndroidFiles(private val resolver: ContentResolver) : Publisher {
 fun prepareComponents(context: Context, route: (String) -> String = SystemRoute(context)): LocalComponents {
     val root = context.noBackupFilesDir.toPath()
     val bin = Paths.get(context.applicationInfo.nativeLibraryDir)
-    val packages = root.resolve("youtubedl-android/packages")
-    val python = packages.resolve("python/usr")
-    YoutubeDL.init(context)
-    FFmpeg.init(context)
-    // Optional acceleration must never prevent normal downloads, conversion or startup.
-    val aria = try {
-        Aria2c.init(context)
-        bin.resolve("libaria2c.so").takeIf { Files.isExecutable(it) }
-    } catch (_: Exception) {
-        null
-    }
+    runBlocking { YoutubeDL.initializeLib(context) }
+    val engineRoot = root.resolve(YoutubeDL.baseName)
+    val python = engineRoot.resolve("packages/python/usr")
+    val sharedLibraries = "${python.resolve("lib")}:${YoutubeDL.getFFLibPath()}"
+    val aria = bin.resolve("libaria2c.so").takeIf { Files.isExecutable(it) }
     val bridge = root.resolve("raven_engine.py")
     context.assets.open("raven_engine.py").use { input ->
         Files.newOutputStream(bridge).use { input.copyTo(it) }
     }
     val environment = mapOf(
-        "LD_LIBRARY_PATH" to "$python/lib:$packages/ffmpeg/usr/lib",
+        "LD_LIBRARY_PATH" to sharedLibraries,
         "PATH" to "/system/bin:$bin",
         "PYTHONHOME" to python.toString(),
         "HOME" to root.toString(),
-        // The aria2c AAR shares libz.so.1 with the bundled Python runtime.
-        "RAVEN_ARIA_LIB" to "$packages/aria2c/usr/lib:$python/lib",
-        "SSL_CERT_FILE" to "$python/etc/tls/cert.pem",
+        "RAVEN_ARIA_LIB" to sharedLibraries,
+        "SSL_CERT_FILE" to YoutubeDL.getCaCertPath(),
     )
     return LocalComponents(
-        bin.resolve("libpython.so"), root.resolve("youtubedl-android/yt-dlp/yt-dlp"),
-        null, "quickjs:$bin/libqjs.so", bin.resolve("libffmpeg.so"), bin.resolve("libffprobe.so"),
+        bin.resolve("libpython.so"), engineRoot.resolve(YoutubeDL.ytdlpDirName).resolve(YoutubeDL.ytdlpBin),
+        null, "quickjs:$bin/libqjs-cli.so", YoutubeDL.getFFmpegBinary().toPath(), YoutubeDL.getFFprobeBinary().toPath(),
         bridge, LocalProcesses(environment, systemRoute = route), onePass = true, aria2c = aria,
     )
 }
@@ -135,15 +127,7 @@ fun prepareComponents(context: Context, route: (String) -> String = SystemRoute(
 fun createQueue(context: Context): TaskQueue {
     val downloads = Files.createDirectories(context.noBackupFilesDir.toPath().resolve("work"))
     val engine = prepareComponents(context)
-    val pipeline = Pipeline(downloads, engine, AndroidFiles(context.contentResolver), localName = { token ->
-        context.contentResolver.query(Uri.parse(token), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-            null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: ""
-    }) { token, target ->
-        val uri = Uri.parse(token)
-        if (uri.scheme != "content") throw RavenException(FailureCode.INVALID_LINK)
-        val stream = context.contentResolver.openInputStream(uri) ?: throw RavenException(FailureCode.STORAGE)
-        stream.use { input -> Files.newOutputStream(target).use { input.copyTo(it) } }
-    }
+    val pipeline = Pipeline(downloads, engine, AndroidFiles(context.contentResolver))
     return TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 2,
         appBuild = appBuildId())
 }

@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
                         val queue = (application as RavenApplication).queue.await()
                         workspace = Workspace(scope, queue, preferences.getString("arguments", "").orEmpty(),
                             preferences.getString("presets", "{}") ?: "{}",
-                            preconnect = true, savePresets = { preferences.edit().putString("presets", it).apply() }) { value ->
+                            preconnect = true, initialAudio = preferences.getString("audio", "{}") ?: "{}",
+                            saveAudio = { preferences.edit().putString("audio", it).apply() }, savePresets = { preferences.edit().putString("presets", it).apply() }) { value ->
                             preferences.edit().putString("arguments", value).apply()
                         }.also { if (incoming != null && savedInstanceState == null) it.receive(incoming) }
                     } catch (_: Exception) {
@@ -148,15 +149,7 @@ private fun RavenApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
     val tasks by workspace.queue.states.collectAsState()
     DisposableEffect(workspace) { onDispose { workspace.cancelPreview() } }
     val context = LocalContext.current
-    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                workspace.submit(uri.toString())
-            }.onFailure { workspace.problem(FailureCode.STORAGE) }
-        }
-    }
-    val navigation = listOf(Label.HOME, Label.TASKS, Label.HISTORY, Label.CONVERT)
+    val navigation = listOf(Label.HOME, Label.TASKS, Label.HISTORY)
     BackHandler(panel.page != Label.HOME) { workspace.navigate(Label.HOME) }
     LaunchedEffect(tasks.any { it.stage !in setOf(Stage.PAUSED, Stage.CANCELED, Stage.COMPLETED, Stage.FAILED) }) {
         if (tasks.any { it.stage !in setOf(Stage.PAUSED, Stage.CANCELED, Stage.COMPLETED, Stage.FAILED) }) {
@@ -172,7 +165,9 @@ private fun RavenApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
             }
         }
     }) { inset ->
-        AnimatedContent(panel.page, Modifier.padding(inset)) { page ->
+        // The navigation bar stays behind the IME. Only the uncovered part of the
+        // animated IME inset can add to Scaffold's bottom padding.
+        AnimatedContent(panel.page, Modifier.padding(inset).consumeWindowInsets(inset).imePadding()) { page ->
             val visible = tasks.forPage(page)
             if (page == Label.HOME) {
                 DownloadHome(workspace, panel, strings, visible, shared, close, showLog) { state ->
@@ -192,16 +187,6 @@ private fun RavenApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
                 }
                 panel.problem?.let { problem -> item { Text(strings.error(problem), color = MaterialTheme.colorScheme.error) } }
                 when (page) {
-                    Label.CONVERT -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(strings[Label.LOCAL])
-                            Formats(workspace, panel, strings, true)
-                            if ((panel.options.format ?: OutputFormat.GIF) == OutputFormat.GIF) {
-                                GifOptionsForm(workspace, panel.options, strings)
-                            }
-                            Button(onClick = { choose.launch(arrayOf("video/*", "audio/*")) }) { Text(strings[Label.CHOOSE]) }
-                        }
-                    }
                     Label.SETTINGS -> item { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = settings) }
                     else -> Unit
                 }
@@ -234,7 +219,28 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, sh
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         checks[state.spec.id]?.let { Text(strings[it]) }
-        if (state.softwareFallback) Text(strings[Label.FALLBACK])
+        val attachments = state.artifacts.drop(1) + state.previousArtifacts
+        for (artifact in attachments) {
+            TextButton(onClick = {
+                runCatching {
+                    val uri = Uri.parse(artifact.location)
+                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, context.contentResolver.getType(uri))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }.onFailure { workspace.problem(FailureCode.STORAGE) }
+            }) { Text(artifact.name) }
+        }
+        if (state.canReselect) {
+            var quality by remember(state.spec.id, state.spec.options.quality) {
+                mutableStateOf(state.spec.options.quality.takeUnless { it == Quality.AUDIO } ?: Quality.BEST)
+            }
+            Text(strings[Label.REDOWNLOAD])
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (option in Quality.entries - Quality.AUDIO) FilterChip(quality == option, { quality = option }, label = { Text(strings[option.label]) })
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (format in outputs) TextButton({ workspace.redownload(state, format, quality) }) { Text(format.title) }
+            }
+        }
         Text(state.failure?.let { strings.error(it) } ?: strings.stage(state.stage) + state.metrics())
         val progress = state.progress?.fraction
         if (progress != null) {
@@ -249,7 +255,7 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, sh
                 }
             }
             val tracing by workspace.queue.detailedLog.collectAsState()
-            if (state.stage == Stage.FAILED && !tracing && state.spec.source.website != Website.LOCAL) {
+            if (state.stage == Stage.FAILED && !tracing && !state.retired) {
                 TextButton(onClick = { workspace.perform(state, Label.LOG_TRACE_RETRY) }) {
                     Text(strings[Label.LOG_TRACE_RETRY])
                 }
@@ -299,14 +305,7 @@ internal fun NavigationSymbol(page: Label) {
                 line(12,6,12,12)
                 line(12,12,17,15)
             }
-            else -> {
-                line(3,7,20,7)
-                line(15,2,20,7)
-                line(20,7,15,12)
-                line(4,17,21,17)
-                line(9,12,4,17)
-                line(4,17,9,22)
-            }
+            else -> Unit
         }
     }
 }
@@ -322,7 +321,8 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
             val links = WebLinks.parse(panel.text)
             item { Text(strings[Label.PRESETS] + " · " + links.size) }
             items(links.groupBy { it.website }.toList()) { (site, sources) ->
-                Text("$site × " + sources.size + " · " + strings[(workspace.sites.value[site] ?: SitePreset()).quality.label])
+                val preset = workspace.sites.value[site] ?: SitePreset()
+                Text("$site × ${sources.size} · ${strings[preset.quality.label]} · ${preset.format?.title ?: strings[Label.AUTO]}")
             }
             item { Button({ workspace.submit() }, Modifier.fillMaxWidth(), enabled = !panel.submitting) { Text(strings[Label.ADD]) } }
             return@LazyColumn
@@ -331,7 +331,7 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
         if (panel.loading) item {
             Text(strings.stage(Stage.RESOLVING))
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-            Text(strings[panel.options.quality.label] + " · " + (panel.options.format?.name ?: strings[Label.AUTO]))
+            Text(strings[panel.options.quality.label] + " · " + (panel.options.format?.title ?: strings[Label.AUTO]))
             if (panel.canConfirmEarly) {
                 Button({ workspace.confirmDefaults(!panel.useDefaults) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shapes = ButtonDefaults.shapes()) {
@@ -374,26 +374,35 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Quality.entries.forEach { quality ->
                                 FilterChip(options.quality == quality && options.streams.isEmpty(),
-                                    onClick = { workspace.options(options.copy(quality = quality, streams = emptyList())) },
+                                    onClick = { workspace.options(options.withQuality(quality)) },
                                     label = { Text(strings[quality.label]) })
                             }
                         }
                         Button({ workspace.submit() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             enabled = !panel.submitting, shapes = ButtonDefaults.shapes()) {
-                            Text(strings[Label.ADD] + " · " + (options.format?.name ?: strings[Label.AUTO]))
+                            Text(strings[Label.ADD] + " · " + options.previewFormat(media).let { if (it == OutputFormat.SOURCE) strings[Label.AUTO] else it.title })
                         }
                     }
                 }
-                item { Formats(workspace, panel, strings, false) }
+                item { Formats(workspace, panel, strings) }
                 if (options.output(media) == OutputFormat.GIF) item { GifOptionsForm(workspace, options, strings) }
+                item { Text(strings[if (media.subtitles.isEmpty()) Label.NO_SUBS else Label.SUBTITLES]) }
+                if (media.subtitles.isNotEmpty()) item {
+                    FilterChip(options.subtitle == null, { workspace.options(options.copy(subtitle = null)) },
+                        label = { Text(strings[Label.OFF]) })
+                }
+                items(media.subtitles) { track ->
+                    FilterChip(options.subtitle == track, { workspace.options(options.copy(subtitle = track)) },
+                        label = { Text(track.description(strings)) })
+                }
                 item { Text(strings[Label.STREAM]) }
                 item {
                     FilterChip(options.streams.isEmpty(), onClick = { workspace.options(options.copy(streams = emptyList())) },
                         label = { Text(strings[Label.AUTO]) })
                 }
-                items(media.streams.reversed()) { stream ->
+                items(media.choices(options)) { stream ->
                     FilterChip(stream.id in options.streams,
-                        onClick = { workspace.options(options.copy(streams = listOf(stream.id))) },
+                        onClick = { workspace.options(options.withStream(stream)) },
                         label = { Text(stream.description()) })
                 }
             }
@@ -402,30 +411,20 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
 }
 
 @Composable
-private fun Formats(workspace: Workspace, panel: Panel, strings: Strings, local: Boolean) {
+private fun Formats(workspace: Workspace, panel: Panel, strings: Strings) {
     val options = panel.options
-    val selected = options.format ?: if (local) OutputFormat.GIF else null
+    val selected = options.format
     Column {
         Text(strings[Label.PREVIEW])
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!local) FilterChip(selected == null, onClick = { workspace.options(options.copy(format = null)) },
+            FilterChip(selected == null, onClick = { workspace.options(options.withFormat(null)) },
                 label = { Text(strings[Label.AUTO]) })
-            for (format in OutputFormat.entries) {
-                if (local && format == OutputFormat.SOURCE) continue
-                FilterChip(selected == format, onClick = { workspace.options(options.copy(format = format)) },
-                    label = { Text(if (format == OutputFormat.SOURCE) strings[Label.SOURCE] else format.name) })
+            for (format in outputs) {
+                FilterChip(selected == format, onClick = { workspace.options(options.withFormat(format)) },
+                    label = { Text(format.title) })
             }
         }
-        if (selected in setOf(OutputFormat.MP4, OutputFormat.MKV)) {
-            Text(strings[Label.ENCODER])
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (encoder in listOf(AvcEncoder.AUTO) + panel.encoders) {
-                    FilterChip(options.encoder == encoder, onClick = { workspace.options(options.copy(encoder = encoder)) },
-                        label = { Text(encoder.name) })
-                }
-            }
-        }
-        if (!local && (selected == OutputFormat.GIF || (selected == null && panel.item?.type?.kind == MediaKind.ANIMATED_GIF))) {
+        if (panel.item?.let { options.output(it) } == OutputFormat.GIF) {
             FilterChip(options.gif.keepSource, onClick = {
                 workspace.options(options.copy(gif = options.gif.copy(keepSource = !options.gif.keepSource)))
             }, label = { Text(strings[Label.KEEP]) })
@@ -438,19 +437,12 @@ private fun GifOptionsForm(workspace: Workspace, options: DownloadOptions, strin
     val gif = options.gif
     Column {
         for ((label, choices) in listOf(
-            Label.LOOPS to listOf(0, 1, 2, 3, 5),
             Label.SIZE to listOf(null, 320, 480, 720, 1080), Label.FPS to listOf(null, 10, 15, 24, 30),
-            Label.COLORS to listOf(32, 64, 128, 256),
         )) {
             Text(strings[label])
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEach { number ->
-                    val next = when (label) {
-                        Label.LOOPS -> gif.copy(loops = requireNotNull(number))
-                        Label.SIZE -> gif.copy(width = number)
-                        Label.FPS -> gif.copy(fps = number)
-                        else -> gif.copy(colors = requireNotNull(number))
-                    }
+                    val next = if (label == Label.SIZE) gif.copy(width = number) else gif.copy(fps = number)
                     FilterChip(gif == next, onClick = { workspace.options(options.copy(gif = next)) },
                         label = { Text(number?.toString() ?: strings[Label.AUTO]) })
                 }

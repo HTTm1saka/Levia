@@ -17,6 +17,7 @@ enum class Reception(val label: Label) { ASK(Label.ASK), QUICK(Label.QUICK), DET
 data class SitePreset(
     val action: Reception = Reception.ASK,
     val quality: Quality = Quality.BEST,
+    val format: OutputFormat? = null,
     val nameTemplate: String = "{title}",
 ) {
     init {
@@ -25,7 +26,7 @@ data class SitePreset(
         require(NameTemplate.valid(nameTemplate))
     }
 
-    fun snapshot() = DownloadOptions(quality = quality, nameTemplate = nameTemplate)
+    fun snapshot() = DownloadOptions(format = format, quality = quality, nameTemplate = nameTemplate)
 }
 
 object NameTemplate {

@@ -15,6 +15,35 @@ from yt_dlp.extractor.twitter import TwitterIE
 
 
 class EngineTests(unittest.TestCase):
+    def test_subtitle_selection_and_validation(self):
+        import os
+        import tempfile
+        from unittest.mock import Mock
+        info = {"subtitles": {"en": [{"ext": "vtt", "data": "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello"}]},
+                "automatic_captions": {"zh-Hans": [{"ext": "srt", "url": "https://example.org/sub?token=secret"}]}}
+        tracks = raven_engine.safe_media(info, {})["subtitles"]
+        self.assertEqual(2, len(tracks))
+        self.assertNotIn("secret", str(tracks))
+        self.assertTrue(tracks[1]["automatic"])
+        self.assertEqual([], raven_engine.safe_media({}, {})["subtitles"])
+        with tempfile.TemporaryDirectory() as work:
+            old = os.getcwd()
+            try:
+                os.chdir(work)
+                self.assertTrue(raven_engine.save_subtitle(None, info, tracks[0]))
+                self.assertTrue(Path("subtitle.vtt").read_bytes().startswith(b"WEBVTT"))
+                with patch.object(raven_engine, "remote_url", wraps=raven_engine.remote_url) as check:
+                    from io import BytesIO
+                    client = Mock()
+                    client.urlopen.return_value = BytesIO(b"1\n00:00:00,000 --> 00:00:01,000\nHello")
+                    self.assertTrue(raven_engine.save_subtitle(client, info, tracks[1]))
+                    check.assert_called_once()
+                    client.urlopen.return_value = BytesIO(b"<html>Access denied</html>")
+                    self.assertFalse(raven_engine.save_subtitle(client, info, tracks[1]))
+                self.assertFalse(raven_engine.save_subtitle(None, info, {"language": "../"}))
+            finally:
+                os.chdir(old)
+
     def test_akamai_requires_exact_bili_stream_even_after_redirect(self):
         from yt_dlp.networking import Request
         host = raven_engine.BILI_AKAMAI

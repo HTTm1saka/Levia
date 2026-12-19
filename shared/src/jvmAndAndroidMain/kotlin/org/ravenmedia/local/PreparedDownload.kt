@@ -17,6 +17,7 @@ class PreparedDownload internal constructor(
     private val workspace = directory.resolve(id)
     internal val ready = CompletableDeferred<Pair<MediaItem, ByteArray?>>()
     private val choice = CompletableDeferred<List<MediaStream>>()
+    @Volatile private var subtitle: SubtitleTrack? = null
     private var claimed = false
     private var closed = false
     @Volatile private var progress: ((Progress) -> Unit)? = null
@@ -33,7 +34,7 @@ class PreparedDownload internal constructor(
                 ready.complete(item to cover)
                 if (item.entries.isNotEmpty()) throw RavenException(FailureCode.SELECTION)
                 withTimeoutOrNull(120_000) { choice.await() } ?: throw RavenException(FailureCode.INTERRUPTED)
-            }, preview = true) { progress?.invoke(it) }
+            }, preview = true, subtitle = { subtitle }) { progress?.invoke(it) }
         } catch (error: Throwable) {
             ready.completeExceptionally(error)
             throw error
@@ -49,6 +50,7 @@ class PreparedDownload internal constructor(
     @Synchronized internal fun claim(link: SourceLink, options: DownloadOptions): Boolean {
         if (closed || claimed || !ready.isCompleted || source != link || options.mediaIndex != index ||
             settings != options.engine || !result.isActive) return false
+        subtitle = options.subtitle
         claimed = true
         return true
     }

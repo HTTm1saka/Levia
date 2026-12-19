@@ -21,7 +21,6 @@ import javax.imageio.ImageIO
 import androidx.compose.ui.window.*
 import java.awt.Desktop
 import java.awt.Dimension
-import java.awt.FileDialog
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.*
@@ -46,9 +45,7 @@ fun main() {
         val lock = channel.tryLock() ?: return
         lock.use {
             val pipeline = Pipeline(Files.createDirectories(root.resolve("work")), components(root),
-                WindowsFiles(::destination)) { source, target ->
-                Files.copy(Path.of(source), target, StandardCopyOption.REPLACE_EXISTING)
-            }
+                WindowsFiles(::destination))
             TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3).use { queue ->
                 application(exitProcessOnExit = false) {
                     val image = remember { ImageIO.read(WindowsTasks::class.java.getResource("/raven.png")) }
@@ -71,6 +68,7 @@ fun main() {
                         window.minimumSize = Dimension(640, 460)
                         val scope = rememberCoroutineScope()
                         val workspace = remember { Workspace(scope, queue, preferences.get("arguments", ""), preferences.get("presets", "{}"),
+                            initialAudio = preferences.get("audio", "{}"), saveAudio = { preferences.put("audio", it) },
                             savePresets = { preferences.put("presets", it) }) {
                             preferences.put("arguments", it)
                         } }
@@ -108,7 +106,7 @@ fun main() {
 }
 
 private val navigation = listOf(Label.HOME to "\uE80F", Label.TASKS to "\uE896", Label.HISTORY to "\uE81C",
-    Label.CONVERT to "\uE8AB", Label.SETTINGS to "\uE713")
+    Label.SETTINGS to "\uE713")
 
 @Composable
 private fun WindowScope.RavenWindow(workspace: Workspace, language: String, changeLanguage: (String) -> Unit,
@@ -130,14 +128,10 @@ private fun WindowScope.RavenWindow(workspace: Workspace, language: String, chan
             override fun drop(event: DropTargetDropEvent) {
                 event.acceptDrop(DnDConstants.ACTION_COPY)
                 val success = runCatching {
-                    if (workspace.panel.value.page == Label.CONVERT && event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                        val files = event.transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>
-                        workspace.submit((files.single() as File).absolutePath)
-                    } else {
-                        val text = event.transferable.getTransferData(DataFlavor.stringFlavor) as String
-                        workspace.navigate(Label.HOME)
-                        workspace.receive(text)
-                    }
+                    require(event.isDataFlavorSupported(DataFlavor.stringFlavor))
+                    val text = event.transferable.getTransferData(DataFlavor.stringFlavor) as String
+                    workspace.navigate(Label.HOME)
+                    workspace.receive(text)
                 }.isSuccess
                 event.dropComplete(success)
             }
@@ -180,21 +174,6 @@ private fun WindowScope.RavenWindow(workspace: Workspace, language: String, chan
                                 Label.HOME -> {
                                     item { LinkInput(workspace, panel, strings) }
                                     item { Text(strings[Label.RECENT], fontSize = 20.sp) }
-                                }
-                                Label.CONVERT -> item {
-                                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Text(strings[Label.LOCAL])
-                                        FormatSettings(panel, workspace, strings, true)
-                                        if ((panel.options.format ?: OutputFormat.GIF) == OutputFormat.GIF) {
-                                            GifSettings(panel.options, workspace, strings)
-                                        }
-                                        Command(strings[Label.CHOOSE], true) {
-                                            val picker = FileDialog(window as java.awt.Frame, strings[Label.CHOOSE], FileDialog.LOAD)
-                                            picker.isVisible = true
-                                            picker.files.firstOrNull()?.let { workspace.submit(it.absolutePath) }
-                                            picker.dispose()
-                                        }
-                                    }
                                 }
                                 Label.SETTINGS -> item {
                                     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -282,7 +261,25 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, mo
         Text(state.label(), fontSize = 16.sp)
         val checks by workspace.fileChecks.collectAsState()
         checks[state.spec.id]?.let { Text(strings[it], color = theme.secondary) }
-        if (state.softwareFallback) Text(strings[Label.FALLBACK])
+        val attachments = state.artifacts.drop(1) + state.previousArtifacts
+        for (artifact in attachments) {
+            Command(artifact.name) {
+                runCatching { Desktop.getDesktop().open(File(artifact.location)) }
+                    .onFailure { workspace.problem(FailureCode.STORAGE) }
+            }
+        }
+        if (state.canReselect) {
+            var quality by remember(state.spec.id, state.spec.options.quality) {
+                mutableStateOf(state.spec.options.quality.takeUnless { it == Quality.AUDIO } ?: Quality.BEST)
+            }
+            Text(strings[Label.REDOWNLOAD])
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (option in Quality.entries - Quality.AUDIO) Command(strings[option.label], quality == option) { quality = option }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (format in outputs) Command(format.title) { workspace.redownload(state, format, quality) }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val detail = state.failure?.let { strings.error(it) } ?: strings.stage(state.stage) + state.metrics()
             Text(detail, Modifier.weight(1f), color = theme.secondary)

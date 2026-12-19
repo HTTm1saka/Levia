@@ -71,4 +71,27 @@ class CoreTest {
         assertNull(Progress(bytes = 100, totalBytes = 99).fraction)
         assertEquals(0.5f, Progress(bytes = 100, totalBytes = 200).fraction)
     }
+
+    @Test fun audioAndContainerPolicy() {
+        val mux = MediaStream("mux", "mp4", "vp9", "opus", 1920, 1080, 30.0, null, null)
+        val sound = mux.copy(id = "audio", videoCodec = "none")
+        val compatible = mux.copy(id = "avc", videoCodec = "avc1.640028")
+        val item = MediaItem("1", "movie", MediaType(MediaKind.VIDEO), 1.0, listOf(sound, compatible, mux))
+        for (format in outputs.filter { it.audioOnly }) {
+            val options = SitePreset(format = format).snapshot().copy(streams = listOf("mux"))
+            assertEquals(listOf(sound), item.select(options))
+            val mixed = item.copy(streams = listOf(mux))
+            assertEquals(FailureCode.MIXED_AUDIO, assertFailsWith<RavenException> { mixed.select(options) }.code)
+            assertEquals(listOf(mux), mixed.select(options.copy(allowMixed = true)))
+        }
+        assertEquals(OutputFormat.AAC, DownloadOptions(quality = Quality.AUDIO).output(item))
+        val mp4 = DownloadOptions(format = OutputFormat.MP4)
+        assertEquals(listOf(compatible), item.select(mp4))
+        assertEquals(listOf(compatible), item.select(DownloadOptions()))
+        val other = item.copy(streams = listOf(compatible.copy(height = 720), mux))
+        assertEquals(OutputFormat.MKV, DownloadOptions().previewFormat(other))
+        assertEquals(FailureCode.INCOMPATIBLE, assertFailsWith<RavenException> { other.select(mp4) }.code)
+        assertEquals(listOf(mux), other.select(DownloadOptions(format = OutputFormat.MKV)))
+        assertFailsWith<RavenException> { item.select(mp4.copy(streams = listOf("mux"))) }
+    }
 }

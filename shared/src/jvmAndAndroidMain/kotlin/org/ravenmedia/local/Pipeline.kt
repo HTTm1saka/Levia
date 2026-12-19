@@ -60,8 +60,6 @@ class Pipeline(
     private val directory: Path,
     private val components: LocalComponents,
     private val publisher: Publisher,
-    private val localName: (String) -> String = { it.substringAfterLast('/').substringAfterLast('\\') },
-    private val readLocal: suspend (String, Path) -> Unit,
 ) {
     private val processing = Semaphore(1)
     private val resolving = Semaphore(2)
@@ -80,8 +78,6 @@ class Pipeline(
 
     suspend fun verify(files: List<Artifact>): FileCheck =
         files.map { publisher.inspect(it) }.minByOrNull { it.ordinal } ?: FileCheck.MISSING
-
-    suspend fun encoders() = Ffmpeg(components).availableEncoders(directory)
 
     suspend fun preview(link: SourceLink, index: Int? = null, engine: YtDlp? = null, offset: Int = 0,
                         trace: ((RequestTrace) -> Unit)? = null): MediaItem = withContext(Dispatchers.IO) {
@@ -110,9 +106,9 @@ class Pipeline(
         prepared: PreparedDownload?,
     ): SourceCheckpoint {
         val engine = YtDlp(components, task.options.engine, trace)
-        val local = task.source.website == Website.LOCAL
+        if (task.source.website == Website.LOCAL) throw RavenException(FailureCode.REMOVED)
         stage(task.id, Stage.RESOLVING, null)
-        if (!local && WebLinks.parseOne(task.source.url) != task.source) throw RavenException(FailureCode.INVALID_LINK)
+        if (WebLinks.parseOne(task.source.url) != task.source) throw RavenException(FailureCode.INVALID_LINK)
         lateinit var item: MediaItem
         lateinit var selected: List<MediaStream>
         lateinit var base: String
@@ -120,10 +116,10 @@ class Pipeline(
         fun choose(value: MediaItem): List<MediaStream> {
             if (value.entries.isNotEmpty()) throw RavenException(FailureCode.SELECTION)
             item = value
-            selected = if (local) emptyList() else item.select(task.options)
+            selected = item.select(task.options)
             base = NameTemplate.render(task, item, selected.firstOrNull())
             val poster = workspace.resolve("poster.img")
-            if (!local && Files.isRegularFile(poster, NOFOLLOW_LINKS)) runCatching {
+            if (Files.isRegularFile(poster, NOFOLLOW_LINKS)) runCatching {
                 Files.move(poster, coverPath(task), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }
             stage(task.id, Stage.READY, null)
@@ -136,18 +132,7 @@ class Pipeline(
                 last = now
             }
         }
-        val inputs = if (local) {
-            choose(MediaItem(task.id, localName(task.source.url).substringBeforeLast('.'),
-                MediaType(MediaKind.UNKNOWN), null, emptyList()))
-            val input = workspace.resolve("local.media")
-            if (!Files.exists(input, NOFOLLOW_LINKS)) {
-                val temporary = workspace.resolve("copy.part")
-                Files.deleteIfExists(temporary)
-                readLocal(task.source.url, temporary)
-                Files.move(temporary, input)
-            }
-            listOf(input)
-        } else if (components.onePass) {
+        val inputs = if (components.onePass || task.options.subtitle != null) {
             resolving.acquire()
             var resolvingHeld = true
             try {
@@ -159,7 +144,7 @@ class Pipeline(
                     formats
                 }
                 prepared?.transfer(selection, ::progress, trace)
-                    ?: engine.acquire(task.source, workspace, task.options.mediaIndex, selection, progress = ::progress)
+                    ?: engine.acquire(task.source, workspace, task.options.mediaIndex, selection, subtitle = { task.options.subtitle }, progress = ::progress)
             } finally {
                 if (resolvingHeld) resolving.release()
             }
@@ -171,8 +156,8 @@ class Pipeline(
                 engine.download(task.source, target, stream, task.options.mediaIndex, item.id, ::progress)
             }
         }
-        val mp4 = selected.size == 2 && selected.first().extension == "mp4" && selected.last().extension in setOf("m4a", "mp4")
-        return SourceCheckpoint(inputs.map { fingerprint(workspace, it) }, base, task.options.output(item), mp4)
+        val subtitle = task.options.subtitle?.let { fingerprint(workspace, workspace.resolve("subtitle.${it.ext}")) }
+        return SourceCheckpoint(inputs.map { fingerprint(workspace, it) }, base, task.options.output(item), subtitle = subtitle)
     }
 
     suspend fun run(
@@ -184,17 +169,17 @@ class Pipeline(
         trace: ((RequestTrace) -> Unit)? = null,
         prepared: PreparedDownload? = null,
         save: (SourceCheckpoint?) -> Unit,
-    ): Pair<List<Artifact>, Boolean> {
-        val processor = Ffmpeg(components, task.options.engine)
+    ): List<Artifact> {
+        val processor = Ffmpeg(components)
         val workspace = Files.createDirectories(directory.resolve(task.id))
         if (!Files.isDirectory(workspace, NOFOLLOW_LINKS)) throw RavenException(FailureCode.STORAGE)
-        val local = task.source.website == Website.LOCAL
+        if (task.source.website == Website.LOCAL) throw RavenException(FailureCode.REMOVED)
         val verified = if (checkpoint == null) {
             acquire(task, workspace, stage, trace, prepared).also(save)
         } else {
             stage(task.id, Stage.RESOLVING, null)
             try {
-                for (expected in checkpoint.streams) {
+                for (expected in checkpoint.streams + listOfNotNull(checkpoint.subtitle)) {
                     val input = workspace.resolve(expected.relativeName)
                     if (fingerprint(workspace, input) != expected) throw RavenException(FailureCode.VERIFICATION)
                 }
@@ -208,34 +193,35 @@ class Pipeline(
         }
         val inputs = verified.streams.map { workspace.resolve(it.relativeName) }
         val source = inputs.first()
-        val format = verified.format
+        val first = processor.probe(source)
+        val requested = if (verified.format == OutputFormat.SOURCE && task.options.quality == Quality.AUDIO)
+            OutputFormat.AAC else verified.format
+        val format = first.target(requested)
         val base = OutputNames.base(task, verified.base)
-        var fallback = false
-        val output = when {
-            format == OutputFormat.GIF -> processing.withPermit {
+        val output = processing.withPermit {
+            val result = workspace.resolve("result.${format.suffix}")
+            if (format == OutputFormat.GIF) {
                 stage(task.id, Stage.CONVERTING, null)
-                workspace.resolve("result.gif").also { processor.gif(source, it, task.options.gif) }
+                processor.gif(source, result, task.options.gif)
+                result
+            } else {
+                stage(task.id, if (format.audioOnly) Stage.CONVERTING else Stage.MERGING, null)
+                processor.render(inputs, result, format, task.options.audio, first)
             }
-            format != OutputFormat.SOURCE -> processing.withPermit {
-                stage(task.id, Stage.CONVERTING, null)
-                workspace.resolve("result.${format.suffix}").also { fallback = processor.convert(inputs, it, task.options) }
-            }
-            inputs.size == 2 -> processing.withPermit {
-                stage(task.id, Stage.MERGING, null)
-                workspace.resolve(if (verified.mergeAsMp4) "result.mp4" else "result.mkv").also { processor.merge(source, inputs.last(), it) }
-            }
-            else -> source
         }
-        val extension = processor.extension(output)
-        if (format != OutputFormat.SOURCE && format.suffix != extension) throw RavenException(FailureCode.VERIFICATION)
+        val original = if (task.options.gif.keepSource && format == OutputFormat.GIF) {
+            if (first.extension == "mp4") source else processing.withPermit {
+                processor.render(listOf(source), workspace.resolve("original.mp4"), OutputFormat.MP4, task.options.audio, first)
+            }
+        } else null
         currentCoroutineContext().ensureActive()
         stage(task.id, Stage.FINALIZING, null)
         return withContext(NonCancellable) {
             val files = mutableListOf<Artifact>()
-            suspend fun commit(file: Path, suffix: String) {
+            suspend fun commit(file: Path, suffix: String, stem: String = base) {
                 val prior = published.getOrNull(files.size)
                 val artifact = if (prior == null) {
-                    publisher.publish(file, base, suffix)
+                    publisher.publish(file, stem, suffix)
                 } else {
                     if (publisher.inspect(prior) != FileCheck.VERIFIED ||
                         prior.sha256 != Files.newInputStream(file).use { it.sha256() }
@@ -245,11 +231,14 @@ class Pipeline(
                 files.add(artifact)
                 if (prior == null) record(files.toList())
             }
-            commit(output, extension)
-            if (!local && task.options.gif.keepSource && extension == "gif" && output != source) {
-                commit(source, processor.extension(source))
+            commit(output, format.suffix)
+            if (original != null) commit(original, "mp4")
+            verified.subtitle?.let { saved ->
+                val track = requireNotNull(task.options.subtitle)
+                commit(workspace.resolve(saved.relativeName), track.ext,
+                    files.first().name.substringBeforeLast('.') + "." + track.language)
             }
-            files.toList() to fallback
+            files.toList()
         }
     }
 
