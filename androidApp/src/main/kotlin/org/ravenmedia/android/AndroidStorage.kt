@@ -42,11 +42,27 @@ class AndroidTasks(context: Context) : TaskTable {
     override fun close() = db.close()
 }
 
-class AndroidFiles(private val resolver: ContentResolver) : Publisher {
-    private val gate = Mutex()
+class AndroidFiles(private val resolver: ContentResolver,
+                   private val reservations: java.nio.file.Path? = null,
+                   private val subfolder: String = "") : Publisher {
+    private companion object { val gate = Mutex() }
+
+    override fun forTask(task: TaskSpec): Publisher = if (task.source.website != Website.DOUYIN) this
+        else AndroidFiles(resolver, reservations, "Douyin/" + (task.options.albumDirectory?.plus("/") ?: ""))
+
+    override fun reserveAlbum(date: String): String {
+        val root = Files.createDirectories(requireNotNull(reservations).resolve("album-claims"))
+        return allocateAlbum(date) { name ->
+            val exists = resolver.query(collection, arrayOf(nameColumn), MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                arrayOf(directory + "Douyin/$name/"), null)?.use { it.moveToFirst() }
+                ?: throw RavenException(FailureCode.STORAGE)
+            if (exists) false else try { Files.createFile(root.resolve(name)); true }
+            catch (_: java.nio.file.FileAlreadyExistsException) { false }
+        }
+    }
     private val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
     private val nameColumn = MediaStore.MediaColumns.DISPLAY_NAME
-    private val directory = Environment.DIRECTORY_DOWNLOADS + "/Raven/"
+    private val directory = Environment.DIRECTORY_DOWNLOADS + "/Raven/" + subfolder
 
     override fun open(artifact: Artifact): java.io.InputStream {
         val uri = Uri.parse(artifact.location)
@@ -86,6 +102,7 @@ class AndroidFiles(private val resolver: ContentResolver) : Publisher {
                     if (!it.moveToFirst()) throw RavenException(FailureCode.STORAGE)
                     it.getString(0)
                 } ?: throw RavenException(FailureCode.STORAGE)
+            if (subfolder.isNotEmpty() && name != storedName) throw RavenException(FailureCode.STORAGE)
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             if (resolver.update(uri, values, null, null) != 1) throw RavenException(FailureCode.STORAGE)
@@ -127,7 +144,9 @@ fun prepareComponents(context: Context, route: (String) -> String = SystemRoute(
 fun createQueue(context: Context): TaskQueue {
     val downloads = Files.createDirectories(context.noBackupFilesDir.toPath().resolve("work"))
     val engine = prepareComponents(context)
-    val pipeline = Pipeline(downloads, engine, AndroidFiles(context.contentResolver))
-    return TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 2,
+    val protection = AndroidProtection()
+    val pipeline = Pipeline(downloads, engine, AndroidFiles(context.contentResolver, downloads.parent),
+        DouyinCookies(downloads.parent.resolve("douyin.dat"), protection))
+    return TaskQueue(ProtectedTasks(AndroidTasks(context), protection), pipeline, 2,
         appBuild = appBuildId())
 }

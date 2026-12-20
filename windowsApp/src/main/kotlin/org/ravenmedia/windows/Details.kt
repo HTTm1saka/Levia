@@ -22,30 +22,45 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
         item { Command(strings[Label.CANCEL]) { workspace.navigate(Label.HOME) } }
         item { Text(strings[Label.DETAILS], fontSize = 24.sp) }
         if (panel.problem != null) item { Text(strings.error(requireNotNull(panel.problem))) }
+        if (panel.problem != null && panel.item == null && panel.selection?.website == Website.DOUYIN)
+            item { ParserActions(workspace, panel, strings) }
         if (panel.loading) {
             item { Text(strings.stage(Stage.RESOLVING)) }
         } else if (media != null) {
             item { Text(media.title ?: media.id, fontSize = 18.sp) }
-            if (media.entries.isNotEmpty()) {
+            if (media.album || media.entries.isNotEmpty()) {
                 item { Text(strings[Label.GROUP]) }
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Command(strings[Label.SELECT_PAGE]) { workspace.selectPage() }
+                        Command(strings[panel.selectionLabel], enabled = panel.canToggle) { workspace.selectPage() }
                         if (panel.selected.isNotEmpty()) {
                             Command("${strings[Label.SELECTED]} (${panel.selected.size})", true) { workspace.submit() }
                         }
                         if (panel.offset > 0) Command(strings[Label.PREVIOUS]) { workspace.configure(offset = panel.offset - 50) }
-                        if (media.entries.size > 50) Command(strings[Label.NEXT]) { workspace.configure(offset = panel.offset + 50) }
+                        if (!media.album && media.entries.size > 50) Command(strings[Label.NEXT]) { workspace.configure(offset = panel.offset + 50) }
                     }
                 }
-                itemsIndexed(media.entries.take(50)) { index, item ->
+                if (media.album) {
+                    items(panel.visibleEntries.chunked(2)) { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { entry ->
+                                key(entry.id, entry.position) {
+                                    AlbumTile(workspace, panel, entry, strings, Modifier.weight(1f))
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                } else itemsIndexed(panel.visibleEntries) { index, item ->
                     val position = item.position ?: panel.offset + index + 1
                     Row {
-                        Command(position.toString(), position in panel.selected) { workspace.toggleEntry(position, item.id) }
+                        Command(position.toString(), panel.selected[position] == item.id, enabled = item.available && !panel.submitting) { workspace.toggleEntry(position, item.id) }
                         Command(item.title ?: item.id, modifier = Modifier.weight(1f)) { workspace.configure(position) }
                     }
                 }
             } else {
+                if (media.website == Website.DOUYIN && media.streams.none { it.watermark == Watermark.CLEAN })
+                    item { Text(strings[Label.NO_CLEAN]) }
                 if (media.type.kind == MediaKind.UNKNOWN) item { Text(strings[Label.UNKNOWN]) }
                 item { FormatSettings(panel, workspace, strings) }
                 if (options.output(media) == OutputFormat.GIF) item { GifSettings(options, workspace, strings) }
@@ -64,7 +79,7 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
                 item { Text(strings[Label.STREAM], fontSize = 18.sp) }
                 item { Command(strings[Label.AUTO], options.streams.isEmpty()) { workspace.options(options.copy(streams = emptyList())) } }
                 items(media.choices(options)) { stream ->
-                    Command(stream.description(), stream.id in options.streams) {
+                    Command(stream.display(media.website, strings), stream.id in options.streams) {
                         workspace.options(options.withStream(stream))
                     }
                 }
@@ -81,7 +96,7 @@ fun FormatSettings(panel: Panel, workspace: Workspace, strings: Strings) {
         Text(strings[Label.PREVIEW])
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Command(strings[Label.AUTO], selected == null) { workspace.options(options.withFormat(null)) }
-            for (format in outputs) {
+            for (format in outputs.filterNot { panel.selection?.website == Website.DOUYIN && it == OutputFormat.GIF }) {
                 Command(format.title, selected == format) {
                     workspace.options(options.withFormat(format))
                 }

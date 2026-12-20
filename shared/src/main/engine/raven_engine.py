@@ -663,7 +663,200 @@ def install_bili_page_fallback():
     BiliBiliIE._download_playinfo = playback
 
 
-def configure_engine():
+DY_HOSTS = {"www.douyin.com", "douyin.com", "v.douyin.com", "www.iesdouyin.com"}
+DY_CDNS = ("douyinvod.com", "douyinpic.com", "douyinstatic.com", "byteimg.com",
+           "bytecdn.cn", "bytedance.com", "snssdk.com", "amemv.com", "douyin.com")
+
+
+def dy_url(url, page=False):
+    parsed = urlsplit(remote_url(url))
+    if (parsed.scheme != "https" or parsed.port not in (None, 443)
+            or parsed.hostname not in DY_HOSTS and (page or not any(
+                parsed.hostname.endswith("." + domain) for domain in DY_CDNS))):
+        raise BlockedConnection()
+    return parsed
+
+
+def dy_canonical(url):
+    parsed = dy_url(url, True)
+    match = re.fullmatch(r"/(?:share/)?(video|note|slides)/([0-9]{1,24})/?", parsed.path)
+    if not match or parsed.hostname == "v.douyin.com":
+        raise BlockedConnection("UNSUPPORTED_WORK")
+    kind = "video" if match[1] == "video" else "note"
+    return f"https://www.douyin.com/{kind}/{match[2]}"
+
+
+def dy_detail(html, work_id):
+    from urllib.parse import unquote
+    # Decode structured data only. Never evaluate script expressions.
+    scripts = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, re.I | re.S)
+    for attrs, body in scripts:
+        if "RENDER_DATA" in attrs:
+            body = unquote(body)
+        elif "application/json" not in attrs and "__NEXT_DATA__" not in attrs:
+            match = re.match(r"\s*window\._ROUTER_DATA\s*=\s*", body)
+            if not match:
+                continue
+            body = body[match.end():]
+        try:
+            pending = [json.JSONDecoder().raw_decode(body.strip())[0]]
+        except ValueError:
+            continue
+        while pending:
+            value = pending.pop()
+            if isinstance(value, list):
+                pending.extend(value)
+            elif isinstance(value, dict):
+                if str(value.get("aweme_id") or value.get("awemeId")) == work_id and (
+                        "video" in value or "images" in value or "image_post_info" in value):
+                    if value.get("is_delete") is True:
+                        raise BlockedConnection("DELETED")
+                    if value.get("is_live") or value.get("live_replay_info") or value.get("is_paid"):
+                        raise BlockedConnection("UNSUPPORTED_WORK")
+                    return value
+                pending.extend(value.values())
+    raise BlockedConnection("PARSER")
+
+
+def dy_source(obj):
+    if not isinstance(obj, dict):
+        return None
+    for url in obj.get("url_list") or obj.get("urlList") or []:
+        if isinstance(url, str):
+            try:
+                dy_url(url)
+                return url
+            except (BlockedConnection, ValueError):
+                pass
+
+
+def dy_id(value):
+    import hashlib
+    return hashlib.sha256(str(value).encode()).hexdigest()[:24]
+
+
+def dy_video(video):
+    formats = []
+    if not isinstance(video, dict):
+        return formats
+    for row in list(video.get("bit_rate") or video.get("bitRate") or []) + [video]:
+        if not isinstance(row, dict) or video.get("is_drm") or video.get("is_encrypted") or row.get("is_drm") or row.get("is_encrypted"):
+            continue
+        for field in ("play_addr", "playAddr", "download_addr", "downloadAddr"):
+            addr = row.get(field)
+            url = dy_source(addr)
+            if not url:
+                continue
+            mark = addr.get("has_watermark", row.get("has_watermark"))
+            watermark = "CLEAN" if mark is False or type(mark) is int and mark == 0 else (
+                "MARKED" if mark is True or type(mark) is int and mark == 1 else "UNKNOWN")
+            key = (field, addr.get("uri") or urlsplit(url).path, row.get("gear_name"), row.get("bit_rate"),
+                   addr.get("width"), addr.get("height"), watermark)
+            formats.append(dict(format_id=dy_id(key), protocol="https", url=url, ext="bin",
+                                width=addr.get("width") or row.get("width"),
+                                height=addr.get("height") or row.get("height"), fps=row.get("fps"),
+                                filesize=addr.get("data_size"), watermark=watermark,
+                                vcodec=row.get("codec_type"), acodec=row.get("audio_codec")))
+    return list({f["format_id"]: f for f in formats}.values())
+
+
+def dy_work(detail, canonical):
+    work_id = canonical.rsplit("/", 1)[1]
+    info = {"id": work_id, "canonical": canonical, "extractor_key": "Douyin"}
+    images = detail.get("images") or (detail.get("image_post_info") or {}).get("images")
+    if not images:
+        if "/note/" in canonical:
+            raise BlockedConnection("PARSER")
+        info["formats"] = dy_video(detail.get("video"))
+        if not info["formats"]:
+            raise BlockedConnection("PARSER")
+        info["title"] = detail.get("desc")
+        return info
+    if not isinstance(images, list) or len(images) > 1000:
+        raise BlockedConnection("PARSER")
+    entries = info["entries"] = []
+    for position, entry in enumerate(images, 1):
+        row = entry if isinstance(entry, dict) else {}
+        picture = row.get("display_image") or row
+        image = dy_source(picture)
+        video = row.get("video") or {}
+        formats = dy_video(video)
+        is_video = bool(formats or (video and not image))
+        if not is_video and image:
+            formats = [dict(format_id="original", ext="img", protocol="https", url=image)]
+        identity = row.get("image_id") or row.get("id")
+        if is_video and formats:
+            identity = identity or video.get("vid") or (video.get("play_addr") or {}).get("uri")
+        if not identity and formats:
+            identity = picture.get("uri") or urlsplit(formats[0]["url"]).path.split("~")[0]
+            if identity in ("", "/"):
+                formats = []
+        entries.append({"id": dy_id((work_id, is_video, identity)), "playlist_index": position,
+                        "kind": "VIDEO" if is_video else "IMAGE", "formats": formats,
+                        "preview": dy_source(row.get("thumbnail")) or image or dy_source(video.get("cover"))})
+    return info
+
+
+def dy_transfer(client, stream, rate):
+    from yt_dlp.networking import Request
+    url = stream["url"]
+    dy_url(url)
+    with client.urlopen(Request(url, headers={"Referer": "https://www.douyin.com/"})) as response:
+        total = int(response.headers.get("Content-Length") or 0) or None
+        if response.status != 200:
+            raise BlockedConnection("NETWORK")
+        size = 0
+        start = time.monotonic()
+        with Path("raw." + stream["ext"]).open("xb") as output:
+            while chunk := response.read(131072):
+                output.write(chunk)
+                size += len(chunk)
+                if rate:
+                    time.sleep(max(0, size / rate - (time.monotonic() - start)))
+                emit("progress", {"bytes": size, "total": total})
+        if not size or total is not None and size != total:
+            raise BlockedConnection("NETWORK")
+
+
+def dy_extract(client, url, args):
+    if dy_url(url, True).hostname == "v.douyin.com":
+        with client.urlopen(url) as response:
+            url = response.url
+    url = dy_canonical(url)
+    emit("canonical", url)
+    work_id = url.rsplit("/", 1)[1]
+    if args.web or "/note/" in url:
+        with client.urlopen(url) as response:
+            html = response.read(8 * 1024 * 1024).decode("utf-8", "replace")
+        info = dy_work(dy_detail(html, work_id), url)
+    else:
+        info = client.extract_info(url, download=False, ie_key="Douyin")
+        if not info or str(info.get("id")) != work_id or info.get("entries") is not None:
+            raise BlockedConnection("PARSER")
+        info["canonical"] = url
+        formats = []
+        for f in info.get("formats") or []:
+            if f.get("protocol") != "https" or f.get("has_drm"):
+                continue
+            try:
+                dy_url(f["url"])
+            except (BlockedConnection, ValueError):
+                continue
+            marked = "watermarked" in str(f.get("format_note", "")).lower().split()
+            f["watermark"] = "MARKED" if marked else "UNKNOWN"
+            f["format_id"] = dy_id((f.get("format_id"), f.get("width"), f.get("height"), f.get("vcodec"), f["watermark"]))
+            formats.append(f)
+        if not formats:
+            raise BlockedConnection("PARSER")
+        info["formats"] = formats
+    if not args.title or info.get("entries") is not None:
+        info.pop("title", None)
+    info.pop("subtitles", None)
+    info.pop("automatic_captions", None)
+    return info
+
+
+def configure_engine(douyin=False, cookie=""):
     from yt_dlp import YoutubeDL
     from yt_dlp.extractor.bilibili import BilibiliBaseIE
     from yt_dlp.networking import Request
@@ -720,6 +913,14 @@ def configure_engine():
     def redirect(handler, request, fp, code, message, headers, new_url):
         parent = getattr(request, "_raven_number", 0)
         try:
+            if douyin:
+                hops = getattr(request, "_dy_hops", 0)
+                if hops >= 5:
+                    raise BlockedConnection("INVALID_LINK")
+                origin = urlsplit(request.full_url)
+                target_url = dy_url(new_url, origin.hostname in DY_HOSTS)
+                if origin.hostname == "v.douyin.com" and target_url.hostname != "v.douyin.com":
+                    dy_canonical(new_url)
             target = bili_redirect(request.full_url, new_url)
             result = original_redirect(handler, request, fp, code, message, headers, remote_url(target))
         except (BlockedConnection, ValueError) as error:
@@ -729,6 +930,9 @@ def configure_engine():
             raise
         if result is not None:
             result._raven_parent = parent
+            if douyin:
+                result._dy_hops = hops + 1
+                result.remove_header("Cookie")
         return result
 
     class RavenDL(YoutubeDL):
@@ -747,6 +951,16 @@ def configure_engine():
 
         def checked_open(self, request):
             url = request if isinstance(request, str) else request.url
+            if douyin:
+                target = dy_url(url)
+                if isinstance(request, str):
+                    request = Request(url)
+                request.headers.pop("Cookie", None)
+                request_context.authenticated = False
+                if cookie and target.hostname == "www.douyin.com" and (
+                        target.path == "/aweme/v1/web/aweme/detail/" or re.fullmatch(r"/(video|note)/[0-9]+", target.path)):
+                    request.headers["Cookie"] = cookie
+                    request_context.authenticated = True
             try:
                 remote_url(url)
             except BlockedConnection as error:
@@ -874,7 +1088,7 @@ def save_subtitle(downloader, info, selection):
 
 def safe_media(info, evidence, depth=0):
     fields = ("format_id", "ext", "vcodec", "acodec", "width", "height", "fps",
-              "filesize", "filesize_approx", "language")
+              "filesize", "filesize_approx", "language", "watermark")
     formats = [
         {key: row.get(key) for key in fields}
         for row in (info.get("formats") or [info])[-500:]
@@ -889,6 +1103,9 @@ def safe_media(info, evidence, depth=0):
     return {
         "id": media_id,
         "position": info.get("playlist_index"),
+        "kind": info.get("kind"),
+        "canonical": info.get("canonical"),
+        "preview": info.get("preview") if depth and info.get("kind") in ("IMAGE", "VIDEO") else None,
         "title": str(info["title"])[:10000] if info.get("title") is not None else None,
         "duration": info.get("duration"),
         "x_type": evidence.get(media_id),
@@ -1193,7 +1410,9 @@ def acquire(downloader, info, evidence, args):
         emit("transfer", stream["protocol"])
         os.chdir(folder)
         try:
-            if not parallel_file(downloader, stream, args.aria2c, transfer_policy(args), args.socket_timeout):
+            if getattr(args, "douyin", False):
+                dy_transfer(downloader, stream, args.limit_rate)
+            elif not parallel_file(downloader, stream, args.aria2c, transfer_policy(args), args.socket_timeout):
                 fragments = stream["protocol"] in ("http_dash_segments", "m3u8_native")
                 TRANSFER_MODE = "fragments" if fragments else "http"
                 TRANSFER_WORKERS = transfer_policy(args) if fragments else 1
@@ -1211,6 +1430,10 @@ def main():
     parser.add_argument("js_runtime")
     parser.add_argument("action", choices=("version", "resolve", "download", "acquire"))
     parser.add_argument("format_id", nargs="?")
+    parser.add_argument("--douyin", action="store_true")
+    parser.add_argument("--web", action="store_true")
+    parser.add_argument("--title", action="store_true")
+    parser.add_argument("--thumbnail", action="store_true")
     parser.add_argument("--trace", action="store_true")
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--index", type=int)
@@ -1234,7 +1457,8 @@ def main():
                               socket_timeout_s=args.socket_timeout, rate_limit=args.limit_rate or 0)
     url = sys.stdin.readline(8194).rstrip("\n")
     protect_network()
-    engine = configure_engine()
+    cookie = sys.stdin.readline(16386).rstrip("\n") if args.douyin else ""
+    engine = configure_engine(args.douyin, cookie)
     install_bili_page_fallback()
     evidence = capture_x_media()
     workspace = Path.cwd()
@@ -1262,6 +1486,9 @@ def main():
         "js_runtimes": {},
         "outtmpl": "raw.%(ext)s",
     }
+    if args.douyin:
+        options.update(retries=0, fragment_retries=0, extractor_retries=0, file_access_retries=0,
+                       continuedl=False, noplaylist=True, skip_unavailable_fragments=False)
     if args.js_runtime != "-":
         name, path = args.js_runtime.split(":", 1)
         options["js_runtimes"] = {name: {"path": path}}
@@ -1277,7 +1504,26 @@ def main():
         options["format"] = lambda ctx: [{}]
         options["progress_hooks"] = [progress]
     with engine(options) as downloader:
-        info = downloader.extract_info(remote_url(url), download=False)
+        if args.thumbnail and args.douyin:
+            import base64
+            with downloader.urlopen(url) as response:
+                data = response.read(4194305)
+                if len(data) > 4194304:
+                    raise BlockedConnection("UNSUPPORTED")
+                emit("thumbnail", base64.b64encode(data).decode("ascii"))
+                return 0
+        if args.douyin:
+            info = dy_extract(downloader, url, args)
+            if args.action == "resolve":
+                emit("media", safe_media(info, evidence))
+                return 0
+            if args.index is not None:
+                entries = info.get("entries") or []
+                if not 1 <= args.index <= len(entries):
+                    raise BlockedConnection("SELECTION")
+                info = entries[args.index - 1]
+        else:
+            info = downloader.extract_info(remote_url(url), download=False)
         if info is None:
             emit("error", "UNAVAILABLE")
             return 1
@@ -1298,7 +1544,7 @@ def main():
             emit("error", "SELECTION")
             return 1
         if args.action == "acquire":
-            if ROUTE_PIPE and info.get("entries") is None:
+            if ROUTE_PIPE and not args.douyin and info.get("entries") is None:
                 preview_cover(downloader, info)
             return acquire(downloader, info, evidence, args)
         if args.action == "resolve":
@@ -1338,6 +1584,9 @@ if __name__ == "__main__":
         from yt_dlp.networking.exceptions import HTTPError
         code = "UNAVAILABLE"
         for chain in error_chain(error):
+            if "--douyin" in sys.argv and isinstance(chain, HTTPError) and chain.status in (401, 403, 410):
+                code = {401: "COOKIE_INVALID" if getattr(request_context, "authenticated", False) else "UNAVAILABLE", 403: "DENIED", 410: "DELETED"}[chain.status]
+                break
             if isinstance(chain, HTTPError) and chain.status == 567:
                 code = "NETWORK"
                 break

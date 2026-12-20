@@ -3,6 +3,8 @@
 package org.ravenmedia.android
 
 import android.net.Uri
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.os.SystemClock
@@ -32,8 +34,9 @@ class DeviceTest {
         return null
     }
 
-    private fun waitForHomeNode(match: (android.view.accessibility.AccessibilityNodeInfo) -> Boolean): android.view.accessibility.AccessibilityNodeInfo {
-        val timeout = SystemClock.elapsedRealtime() + 16000
+    private fun waitForHomeNode(budget: Long = 16000,
+                                match: (android.view.accessibility.AccessibilityNodeInfo) -> Boolean): android.view.accessibility.AccessibilityNodeInfo {
+        val timeout = SystemClock.elapsedRealtime() + budget
         val seen = mutableSetOf<String>()
         val automation = instrumentation.uiAutomation
         while (SystemClock.elapsedRealtime() < timeout) {
@@ -189,7 +192,10 @@ class DeviceTest {
                             android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
                     }
                 }
-                val input = waitForHomeNode { node ->
+                // First launch after a fresh install extracts the Python engine; on a
+                // software-rendered emulator under build load this can exceed the default
+                // wait, so allow a cold-start budget. Functional assertions are unchanged.
+                val input = waitForHomeNode(60000) { node ->
                     node.actionList.contains(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT)
                 }
                 waitForHomeNode { it.text?.toString() in setOf(Label.RECENT.en, Label.RECENT.zh) }
@@ -314,6 +320,103 @@ class DeviceTest {
             directory.toFile().deleteRecursively()
         }
         Unit
+    }
+
+    @Test fun albumSelectionAndAboutScreen() = runBlocking {
+        val root = Files.createTempDirectory(context.cacheDir.toPath(), "album-ui")
+        try {
+            val fixture = root.resolve("selection.py")
+            Files.write(fixture, """
+                import json
+                rows = [{"id":str(i), "kind":"IMAGE", "position":i,
+                         "formats":[] if i == 2 else [{"format_id":"original"}]} for i in range(1, 66)]
+                print("RAVEN:" + json.dumps(["media", {"id":"123", "entries":rows,
+                    "canonical":"https://www.douyin.com/note/123"}]))
+            """.trimIndent().encodeToByteArray())
+            val tools = prepareComponents(context).copy(bridge = fixture)
+            val pipeline = Pipeline(root, tools, AndroidFiles(context.contentResolver))
+            TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 1).use { queue ->
+                val home = Workspace(this, queue)
+                val before = queue.states.value.size
+                home.input("分享 https://www.douyin.com/note/123")
+                home.submit()
+                val ready = kotlinx.coroutines.withTimeout(30000) { home.panel.first { !it.loading } }
+                assertTrue(ready.item?.album == true)
+                assertFalse(ready.canConfirmEarly)
+                val strings = Strings(false)
+                ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                    activity.onActivity { screen ->
+                        screen.setContent { Configuration(home, home.panel.collectAsState().value, strings) }
+                    }
+                    // The album grid recomposes after each toggle; on API 31 the cached
+                    // accessibility tree can hide the new label, so refresh roots here.
+                    fun awaitNode(match: (android.view.accessibility.AccessibilityNodeInfo) -> Boolean): android.view.accessibility.AccessibilityNodeInfo {
+                        val timeout = SystemClock.elapsedRealtime() + 16000
+                        val automation = instrumentation.uiAutomation
+                        while (SystemClock.elapsedRealtime() < timeout) {
+                            val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
+                            for (root in roots) {
+                                root.refresh()
+                                findNode(root) { node ->
+                                    node.packageName?.toString() == context.packageName && match(node)
+                                }?.let { return it }
+                            }
+                            SystemClock.sleep(300)
+                        }
+                        error("Album control unavailable")
+                    }
+                    fun click(label: Label) {
+                        val button = awaitNode { node ->
+                            node.isClickable && node.isEnabled && findNode(node) { it.text?.toString() == label.en } != null
+                        }
+                        assertTrue(button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                    }
+                    // Let the state settle before polling the accessibility tree so the
+                    // recomposition that refreshes semantics is not starved by queries.
+                    fun awaitLabel(label: Label) {
+                        val end = SystemClock.elapsedRealtime() + 8000
+                        while (SystemClock.elapsedRealtime() < end && home.panel.value.selectionLabel != label) SystemClock.sleep(80)
+                        assertEquals(label, home.panel.value.selectionLabel)
+                        // Quiet period: let the recomposition update semantics before any
+                        // accessibility polling, which on API 31 can otherwise starve it.
+                        SystemClock.sleep(700)
+                        awaitNode { it.text?.toString() == label.en }
+                    }
+                    SystemClock.sleep(500)
+                    click(Label.SELECT_ALL)
+                    awaitLabel(Label.CLEAR_ALL)
+                    assertEquals(64, home.panel.value.selected.size)
+                    assertFalse(2 in home.panel.value.selected)
+                    click(Label.CLEAR_ALL)
+                    awaitLabel(Label.SELECT_ALL)
+                    assertTrue(home.panel.value.selected.isEmpty())
+                    home.submit()
+                    assertEquals(before, queue.states.value.size)
+                    activity.onActivity { screen -> screen.setContent { About(home, strings) } }
+                    SystemClock.sleep(500)
+                    awaitNode { it.text?.toString()?.contains(BuildConfig.VERSION_NAME) == true }
+                    awaitNode { it.text?.toString() == Label.UPDATES.en }
+                }
+            }
+        } finally { root.toFile().deleteRecursively() }
+        Unit
+    }
+
+    @Test fun douyinProtectionAndReservations() {
+        val dir = Files.createTempDirectory(context.noBackupFilesDir.toPath(), "dy-test")
+        try {
+            val file = dir.resolve("vault")
+            val cookies = DouyinCookies(file, AndroidProtection())
+            cookies.replace("sample=sentinel", false)
+            assertFalse(Files.readAllBytes(file).decodeToString().contains("sentinel"))
+            cookies.replace(".douyin.com\tTRUE\t/\tTRUE\t0\tsample\tupdated", true)
+            assertNotNull(DouyinCookies(file, AndroidProtection()).updated.value)
+            cookies.delete()
+            assertFalse(Files.exists(file))
+            val publisher = AndroidFiles(context.contentResolver, dir)
+            assertEquals("200001010001", publisher.reserveAlbum("200001010001"))
+            assertEquals("200001010001_01", AndroidFiles(context.contentResolver, dir).reserveAlbum("200001010001"))
+        } finally { dir.toFile().deleteRecursively() }
     }
 
     @Test fun authenticatesAndRejectsTampering() {

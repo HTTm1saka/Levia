@@ -1,5 +1,9 @@
 # 技术架构
 
+## Levia 0.2.0-beta 增量范围
+
+Panel 统一计算可选范围和按钮状态。Workspace 在提交前冻结作品、序号、流标识和命名设置。图集用一个目录预留和多个独立 TaskSpec，共用 TaskQueue 的信号量。抖音详情不保留 PreparedDownload，任务使用独立的一次提取与传输会话。SQLite 表结构不变，新增序列化字段均有缺省值。Releases 复用 JVM/Android 的 HTTPS 与现有 JSON 库。
+
 > 当前范围以 [Levia 轻量化规范](LEVIA_OPTIMIZATION_HANDOFF.md) 和[实施记录](LEAN_RESULTS.md)为准。下文旧版的本地转换、视频重编码、硬件管理、账号、额外附件导出和任意媒体命令规划均已取消。仅保留可选独立字幕和封面预览。
 
 ## 模块与依赖

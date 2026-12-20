@@ -8,6 +8,11 @@ fun mp4Video(codec: String?): Boolean = codec?.lowercase()?.substringBefore('.')
 fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.mediaId != null && options.mediaId != id) throw RavenException(FailureCode.SELECTION)
     if (options.subtitle != null && options.subtitle !in subtitles) throw RavenException(FailureCode.SUBTITLE)
+    if (options.image != (type.kind == MediaKind.IMAGE)) throw RavenException(FailureCode.SELECTION)
+    if (options.image) return listOf(streams.singleOrNull() ?: throw RavenException(FailureCode.SELECTION))
+    val streams = if (website != Website.DOUYIN) this.streams else this.streams.sortedWith(
+        compareBy<MediaStream> { options.preferClean && it.watermark == Watermark.CLEAN }
+            .thenBy { it.height }.thenBy { it.width }.thenBy { it.fps })
     val output = options.output(this)
     if (output.retired) throw RavenException(FailureCode.REMOVED)
     val manual = options.streams.map { selected ->
@@ -16,8 +21,11 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     val audio = streams.filter { it.videoCodec == "none" && it.audioCodec != null && it.audioCodec != "none" }
     val manualAudio = manual.firstOrNull { it in audio }
     if (output.audioOnly) {
-        if (audio.isNotEmpty()) return listOf(manualAudio ?: audio.last())
-        val mixed = (manual.ifEmpty { streams }).lastOrNull { it.audioCodec != null && it.audioCodec != "none" && it.videoCodec != "none" }
+        if (audio.isNotEmpty()) {
+            if (website == Website.DOUYIN && manual.isNotEmpty() && manualAudio == null) throw RavenException(FailureCode.SELECTION)
+            return listOf(manualAudio ?: audio.last())
+        }
+        val mixed = (manual.ifEmpty { streams }).lastOrNull { (it.audioCodec != null || website == Website.DOUYIN) && it.audioCodec != "none" && it.videoCodec != "none" }
             ?: throw RavenException(FailureCode.UNSUPPORTED)
         if (!options.allowMixed) throw RavenException(FailureCode.MIXED_AUDIO)
         return listOf(mixed)
@@ -36,7 +44,8 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     }
     if (output == OutputFormat.GIF) return listOf(best)
     val compatible = if (manual.isEmpty() && best.height != null) videos.lastOrNull {
-        it.height == best.height && it.width == best.width && it.fps == best.fps && mp4Video(it.videoCodec) &&
+        (!options.preferClean || best.watermark != Watermark.CLEAN || it.watermark == Watermark.CLEAN) &&
+            it.height == best.height && it.width == best.width && it.fps == best.fps && mp4Video(it.videoCodec) &&
             (it.audioCodec != "none" || best.audioCodec == "none" || audio.isNotEmpty())
     } else null
     val video = if (output != OutputFormat.MKV && !mp4Video(best.videoCodec)) compatible ?: best else best

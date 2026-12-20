@@ -71,6 +71,10 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ---
 
+## 0.2.0-beta 本地开发版
+
+合集可对当前页全选，再点一次取消。设置底部的「关于 Levia」可手动检查 GitHub 正式版本。大陆抖音单作品支持视频和图集解析，图集默认不选，下载到 Douyin 日期目录并保留原序号。设置 → 站点预设 → 抖音可管理 Cookie。公开页面可能要求验证或不提供可用数据，尚未用授权在线作品验证。下方下载链接仍指向已发布的旧版。
+
 ## 🛠 功能速览
 
 | 能力模块 | 支持特性 |
@@ -148,7 +152,7 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 ## 🗺 当前限制
 
 - YouTube 的端到端验收和不同网络下的速度对比尚未完成。
-- 当前使用匿名下载。组件更新和备份尚未完成。
+- 默认匿名下载，开发版仅对抖音提供手动授权。组件更新和备份尚未完成。
 - 站点限制、地区及网络环境可能影响下载。
 - 项目沿用早期名称 Raven 的应用 ID 和存储目录，以便保留原有数据。
 
@@ -159,6 +163,8 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 ---
 
 ## English
+
+Local 0.2.0-beta adds reversible page selection, manual stable release checks, and mainland Douyin single-work support. Album items retain their original numbers. Douyin cookies are optional and require explicit use. Live Douyin content has not been verified. The links below still point to the previous release.
 
 ### Save X animations as looping GIFs
 

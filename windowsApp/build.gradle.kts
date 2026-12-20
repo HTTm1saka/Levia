@@ -122,11 +122,18 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
 compose.desktop {
     application {
         mainClass = "org.ravenmedia.windows.MainKt"
+        val displayVersion = providers.gradleProperty("leviaVersion").get()
+        jvmArgs += "-Dlevia.version=$displayVersion"
         nativeDistributions {
+            // Optional isolated output root, e.g. -PleviaOutputBase=levia020, when the
+            // default binaries dir holds a locked leftover installer.
+            providers.gradleProperty("leviaOutputBase").orNull?.let {
+                outputBaseDir.set(layout.buildDirectory.dir(it))
+            }
             targetFormats(TargetFormat.Msi)
             windows.iconFile.set(rootProject.file("artwork/raven.ico"))
             packageName = "Levia"
-            packageVersion = "0.1.0"
+            packageVersion = displayVersion.substringBefore("-")
             appResourcesRootDir.set(layout.buildDirectory.dir("tools"))
             modules(*runtimeModules.toTypedArray())
         }

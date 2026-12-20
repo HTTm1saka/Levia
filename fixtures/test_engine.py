@@ -15,6 +15,70 @@ from yt_dlp.extractor.twitter import TwitterIE
 
 
 class EngineTests(unittest.TestCase):
+    def test_douyin_short_link_and_destination_limits(self):
+        canonical = "https://www.douyin.com/note/123"
+        self.assertEqual(canonical, raven_engine.dy_canonical("https://www.iesdouyin.com/share/slides/123/?a=b"))
+        for bad in ["https://www.douyin.com/user/123", "https://www.douyin.com/live/123",
+                    "https://www.douyin.com.example.org/video/123", "http://douyin.com/video/123",
+                    "https://127.0.0.1/video/123", "https://u@www.douyin.com/video/123"]:
+            with self.assertRaises(raven_engine.BlockedConnection):
+                raven_engine.dy_canonical(bad)
+
+    def test_douyin_encoded_page_keeps_original_positions(self):
+        from urllib.parse import quote
+        import json
+        source = "https://a.douyinpic.com/photo"
+        obj = {"aweme_id": "123", "images": [None, {"url_list": [source + "?expires=1"]},
+               {"video": {"play_addr": {"url_list": [source], "has_watermark": False}}}]}
+        html = '<script id="RENDER_DATA">' + quote(json.dumps({"detail": obj})) + '</script>'
+        with self.assertRaises(raven_engine.BlockedConnection):
+            raven_engine.dy_detail(html, "456")
+        canonical = "https://www.douyin.com/note/123"
+        parsed = raven_engine.dy_work(raven_engine.dy_detail(html, "123"), canonical)
+        entries = raven_engine.safe_media(parsed, {})["entries"]
+        self.assertEqual([1, 2, 3], [row["position"] for row in entries])
+        self.assertFalse(entries[0]["formats"])
+        self.assertEqual("CLEAN", entries[2]["formats"][0]["watermark"])
+        obj["images"][1]["url_list"] = [source + "?expires=2"]
+        self.assertEqual(entries[1]["id"], raven_engine.dy_work(obj, canonical)["entries"][1]["id"])
+        obj["images"][1]["url_list"] = [source + "-other"]
+        self.assertNotEqual(entries[1]["id"], raven_engine.dy_work(obj, canonical)["entries"][1]["id"])
+
+    def test_douyin_anonymous_first_and_cookie_isolation(self):
+        from yt_dlp import YoutubeDL
+        from yt_dlp.networking import Request
+        from yt_dlp.networking._urllib import RedirectHandler
+        from unittest.mock import Mock
+        original = RedirectHandler.redirect_request
+        work = "https://www.douyin.com/video/123"
+        other = "https://a.douyinpic.com/image"
+        with patch.object(YoutubeDL, "urlopen") as send:
+            for cookie in ("", "sample=sentinel"):
+                with raven_engine.configure_engine(True, cookie)({"quiet": True}) as client:
+                    client.urlopen(work)
+                    self.assertEqual(cookie, send.call_args.args[0].headers.get("Cookie", ""))
+                    client.urlopen(Request(other, headers={"Cookie": "sample=sentinel"}))
+                    self.assertNotIn("Cookie", send.call_args.args[0].headers)
+                    client.urlopen("https://www.douyin.com/other")
+                    self.assertNotIn("Cookie", send.call_args.args[0].headers)
+                    with self.assertRaises(raven_engine.BlockedConnection):
+                        client.urlopen("https://www.douyin.com.example.org/video/123")
+                request = urllib.request.Request(work, headers={"Cookie": "sample=sentinel"})
+                with self.assertRaises(raven_engine.BlockedConnection):
+                    RedirectHandler.redirect_request(Mock(), request, None, 302, "Found", {}, "http://127.0.0.1/")
+                request._dy_hops = 5
+                with self.assertRaises(raven_engine.BlockedConnection):
+                    RedirectHandler.redirect_request(Mock(), request, None, 302, "Found", {}, work)
+                RedirectHandler.redirect_request = original
+
+    def test_douyin_no_transfer_retry(self):
+        from unittest.mock import Mock
+        client = Mock()
+        client.urlopen.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            raven_engine.dy_transfer(client, {"url": "https://a.douyinpic.com/test"}, None)
+        self.assertEqual(1, client.urlopen.call_count)
+
     def test_subtitle_selection_and_validation(self):
         import os
         import tempfile

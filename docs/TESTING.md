@@ -1,5 +1,9 @@
 # 测试与验收标准（R30=B）
 
+## Levia 0.2.0-beta 增量范围
+
+按 [交接清单](LEVIA_020_HANDOFF.md) 区分离线测试和授权在线验证。SelectionRangeTest 覆盖跨页、不可选项和大图集。ReleaseTest 注入分页响应、限流和超时。DouyinRulesTest 验证来源、凭据及选择。Windows DouyinTest 通过仅测试使用的 fixtures/douyin_engine.py 替代网络传输，在真实子进程内运行解析和下载，检查文件字节、FFmpeg、错误隔离、DPAPI 和删除后重试。设备测试使用 -PdeviceSuite 隔离包名。禁止将线上私人链接和 Cookie 写入 fixture。
+
 > 当前范围以 [Levia 轻量化规范](LEVIA_OPTIMIZATION_HANDOFF.md) 和[实施记录](LEAN_RESULTS.md)为准。下文旧版的本地转换、视频重编码、硬件管理、账号、额外附件导出和任意媒体命令规划均已取消。仅保留可选独立字幕和封面预览。
 
 本规范要求完整功能测试和自动化测试，GitHub Actions 执行共享单元测试、双端构建、集成、UI、异常、安全及国际化测试。自动化不等于所有真机、驱动或网站都已覆盖；不设置完整真机矩阵为发布硬性条件，关键平台能力应至少在实际可用环境验证或明确说明未验证范围。以下测试是待执行用例，不是结果。

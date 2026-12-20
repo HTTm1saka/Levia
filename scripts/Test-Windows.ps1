@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
+param([string]$AppRoot = '')
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
-$executable = (Resolve-Path (Join-Path $project 'windowsApp/build/compose/binaries/main/app/Levia/Levia.exe')).Path
+if (!$AppRoot) { $AppRoot = Join-Path $project 'windowsApp/build/compose/binaries/main/app' }
+$executable = (Resolve-Path (Join-Path $AppRoot 'Levia/Levia.exe')).Path
 $resources = Join-Path (Split-Path $executable) 'app/resources/components'
 $python = Join-Path $resources 'python/python.exe'
 $ffmpeg = Join-Path $resources 'media'

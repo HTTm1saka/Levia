@@ -72,6 +72,7 @@ fun Command(
     icon: String? = null,
     showText: Boolean = true,
     quiet: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val theme = LocalFluent.current
@@ -91,7 +92,7 @@ fun Command(
     }, tween(theme.duration(100)))
     val ink = if (primary) theme.accentText else theme.ink
     Row(
-        modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else .5f }
             .background(fill)
             .border(if (focused) 2.dp else 1.dp, when {
                 focused -> theme.ink
@@ -105,7 +106,7 @@ fun Command(
                 ))
                 drawContent()
             }
-            .clickable(state, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(state, enabled = enabled, indication = null, role = Role.Button, onClick = onClick)
             .semantics { if (!showText) contentDescription = label }
             .defaultMinSize(minHeight = 34.dp)
             .padding(horizontal = 13.dp, vertical = 6.dp),

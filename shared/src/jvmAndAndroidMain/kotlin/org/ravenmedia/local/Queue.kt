@@ -61,13 +61,21 @@ class TaskQueue(
     internal fun prepare(link: SourceLink, index: Int?, settings: EngineSettings, trace: ((RequestTrace) -> Unit)?) =
         pipeline.prepare(scope, link, index, settings, trace)
 
+    val cookies get() = pipeline.cookies
+    suspend fun thumbnail(url: String) = pipeline.thumbnail(url)
+    suspend fun reserveAlbum() = withContext(Dispatchers.IO) {
+        val created = clock.now()
+        created to pipeline.reserveAlbum(created.localFileBase)
+    }
+
     suspend fun cover(task: TaskSpec) = withContext(Dispatchers.IO) { pipeline.cover(task) }
 
     suspend fun submit(link: SourceLink, options: DownloadOptions = DownloadOptions(),
-                       prepared: PreparedDownload? = null, previewRequests: List<RequestTrace> = emptyList()): String {
+                       prepared: PreparedDownload? = null, previewRequests: List<RequestTrace> = emptyList(),
+                       created: TaskCreation? = null): String {
         val session = prepared?.takeIf { it.claim(link, options) }
         if (session == null) prepared?.abandon()
-        val task = TaskSpec(session?.id ?: UUID.randomUUID().toString(), link, clock.now(), options)
+        val task = TaskSpec(session?.id ?: UUID.randomUUID().toString(), link, created ?: clock.now(), options)
         try {
             withContext(Dispatchers.IO) {
                 synchronized(this@TaskQueue) {
@@ -100,8 +108,9 @@ class TaskQueue(
     suspend fun verify(state: TaskState) = pipeline.verify(state.artifacts + state.previousArtifacts)
 
 
-    suspend fun details(link: SourceLink, index: Int? = null, offset: Int = 0, trace: ((RequestTrace) -> Unit)? = null) =
-        pipeline.preview(link, index, offset = offset, trace = trace)
+    suspend fun details(link: SourceLink, index: Int? = null, offset: Int = 0, trace: ((RequestTrace) -> Unit)? = null, options: DownloadOptions = DownloadOptions(),
+                        canonical: ((SourceLink) -> Unit)? = null) =
+        pipeline.preview(link, index, offset = offset, trace = trace, options = options, canonical = canonical)
 
     private fun launchTask(task: TaskSpec, traceOnce: Boolean = false, prepared: PreparedDownload? = null) {
         val job = scope.launch(start = CoroutineStart.LAZY) {

@@ -27,6 +27,9 @@ enum class FileCheck(val label: Label) {
 }
 
 interface Publisher {
+    fun forTask(task: TaskSpec): Publisher = this
+    fun reserveAlbum(date: String): String = throw RavenException(FailureCode.STORAGE)
+
     fun open(artifact: Artifact): java.io.InputStream
 
     suspend fun inspect(artifact: Artifact): FileCheck = withContext(Dispatchers.IO) {
@@ -60,7 +63,17 @@ class Pipeline(
     private val directory: Path,
     private val components: LocalComponents,
     private val publisher: Publisher,
+    val cookies: DouyinCookies? = null,
 ) {
+    fun reserveAlbum(date: String) = publisher.reserveAlbum(date)
+
+    suspend fun thumbnail(url: String) = withContext(Dispatchers.IO) {
+        resolving.withPermit {
+            val temp = Files.createTempDirectory(directory, "thumb")
+            try { YtDlp(components).thumbnail(url, temp) } finally { Files.deleteIfExists(temp) }
+        }
+    }
+
     private val processing = Semaphore(1)
     private val resolving = Semaphore(2)
 
@@ -80,11 +93,16 @@ class Pipeline(
         files.map { publisher.inspect(it) }.minByOrNull { it.ordinal } ?: FileCheck.MISSING
 
     suspend fun preview(link: SourceLink, index: Int? = null, engine: YtDlp? = null, offset: Int = 0,
-                        trace: ((RequestTrace) -> Unit)? = null): MediaItem = withContext(Dispatchers.IO) {
+                        trace: ((RequestTrace) -> Unit)? = null, options: DownloadOptions = DownloadOptions(),
+                        canonical: ((SourceLink) -> Unit)? = null): MediaItem = withContext(Dispatchers.IO) {
         resolving.withPermit {
             val work = Files.createTempDirectory(directory, "lookup")
             try {
-                val extractor = engine ?: YtDlp(components, trace = trace)
+                val extractor = engine ?: YtDlp(components, trace = trace).also {
+                    it.onCanonical = canonical
+                    it.douyinOptions = options
+                    it.cookies = cookies
+                }
                 extractor.resolve(link, work, index, offset)
             } finally {
                 work.toFile().deleteRecursively()
@@ -105,7 +123,10 @@ class Pipeline(
         task: TaskSpec, workspace: Path, stage: (String, Stage, Progress?) -> Unit, trace: ((RequestTrace) -> Unit)?,
         prepared: PreparedDownload?,
     ): SourceCheckpoint {
-        val engine = YtDlp(components, task.options.engine, trace)
+        val engine = YtDlp(components, task.options.engine, trace).also {
+            it.douyinOptions = task.options
+            it.cookies = cookies
+        }
         if (task.source.website == Website.LOCAL) throw RavenException(FailureCode.REMOVED)
         stage(task.id, Stage.RESOLVING, null)
         if (WebLinks.parseOne(task.source.url) != task.source) throw RavenException(FailureCode.INVALID_LINK)
@@ -132,7 +153,7 @@ class Pipeline(
                 last = now
             }
         }
-        val inputs = if (components.onePass || task.options.subtitle != null) {
+        val inputs = if (task.source.website == Website.DOUYIN || components.onePass || task.options.subtitle != null) {
             resolving.acquire()
             var resolvingHeld = true
             try {
@@ -171,10 +192,15 @@ class Pipeline(
         save: (SourceCheckpoint?) -> Unit,
     ): List<Artifact> {
         val processor = Ffmpeg(components)
+        val fresh = task.source.website == Website.DOUYIN
+        if (fresh) {
+            cleanup(task)
+            if (checkpoint != null) save(null)
+        }
         val workspace = Files.createDirectories(directory.resolve(task.id))
         if (!Files.isDirectory(workspace, NOFOLLOW_LINKS)) throw RavenException(FailureCode.STORAGE)
         if (task.source.website == Website.LOCAL) throw RavenException(FailureCode.REMOVED)
-        val verified = if (checkpoint == null) {
+        val verified = if (checkpoint == null || fresh) {
             acquire(task, workspace, stage, trace, prepared).also(save)
         } else {
             stage(task.id, Stage.RESOLVING, null)
@@ -193,6 +219,19 @@ class Pipeline(
         }
         val inputs = verified.streams.map { workspace.resolve(it.relativeName) }
         val source = inputs.first()
+        val publisher = publisher.forTask(task)
+        if (fresh && task.options.image) {
+            val ext = originalImageExtension(source)
+            currentCoroutineContext().ensureActive()
+            stage(task.id, Stage.FINALIZING, null)
+            return withContext(NonCancellable) {
+                if (published.isNotEmpty()) {
+                    if (published.singleOrNull()?.sha256 != verified.streams.single().sha256 ||
+                        publisher.inspect(published.first()) != FileCheck.VERIFIED) throw RavenException(FailureCode.VERIFICATION)
+                    published
+                } else listOf(publisher.publish(source, verified.base, ext)).also(record)
+            }
+        }
         val first = processor.probe(source)
         val requested = if (verified.format == OutputFormat.SOURCE && task.options.quality == Quality.AUDIO)
             OutputFormat.AAC else verified.format

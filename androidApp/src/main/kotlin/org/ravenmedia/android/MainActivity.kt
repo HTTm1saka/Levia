@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
                                 Text(strings[Label.NOTIFY])
                             }
                         }
+                        TextButton({ current.navigate(Label.ABOUT) }) { Text(strings[Label.ABOUT]) }
                     }
                 }
             }
@@ -150,7 +151,7 @@ private fun RavenApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
     DisposableEffect(workspace) { onDispose { workspace.cancelPreview() } }
     val context = LocalContext.current
     val navigation = listOf(Label.HOME, Label.TASKS, Label.HISTORY)
-    BackHandler(panel.page != Label.HOME) { workspace.navigate(Label.HOME) }
+    BackHandler(panel.page != Label.HOME) { workspace.navigate(if (panel.page == Label.ABOUT) Label.SETTINGS else Label.HOME) }
     LaunchedEffect(tasks.any { it.stage !in setOf(Stage.PAUSED, Stage.CANCELED, Stage.COMPLETED, Stage.FAILED) }) {
         if (tasks.any { it.stage !in setOf(Stage.PAUSED, Stage.CANCELED, Stage.COMPLETED, Stage.FAILED) }) {
             runCatching { context.startForegroundService(Intent(context, TransferService::class.java)) }
@@ -187,6 +188,7 @@ private fun RavenApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
                 }
                 panel.problem?.let { problem -> item { Text(strings.error(problem), color = MaterialTheme.colorScheme.error) } }
                 when (page) {
+                    Label.ABOUT -> item { About(workspace, strings) }
                     Label.SETTINGS -> item { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = settings) }
                     else -> Unit
                 }
@@ -238,7 +240,7 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, sh
                 for (option in Quality.entries - Quality.AUDIO) FilterChip(quality == option, { quality = option }, label = { Text(strings[option.label]) })
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (format in outputs) TextButton({ workspace.redownload(state, format, quality) }) { Text(format.title) }
+                for (format in outputs.filterNot { state.spec.source.website == Website.DOUYIN && it == OutputFormat.GIF }) TextButton({ workspace.redownload(state, format, quality) }) { Text(format.title) }
             }
         }
         Text(state.failure?.let { strings.error(it) } ?: strings.stage(state.stage) + state.metrics())
@@ -311,7 +313,7 @@ internal fun NavigationSymbol(page: Label) {
 }
 
 @Composable
-private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) {
+internal fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) {
     val media = panel.item
     val options = panel.options
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp),
@@ -321,13 +323,15 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
             val links = WebLinks.parse(panel.text)
             item { Text(strings[Label.PRESETS] + " · " + links.size) }
             items(links.groupBy { it.website }.toList()) { (site, sources) ->
-                val preset = workspace.sites.value[site] ?: SitePreset()
+                val preset = workspace.sites.value[site] ?: site.defaultPreset()
                 Text("$site × ${sources.size} · ${strings[preset.quality.label]} · ${preset.format?.title ?: strings[Label.AUTO]}")
             }
             item { Button({ workspace.submit() }, Modifier.fillMaxWidth(), enabled = !panel.submitting) { Text(strings[Label.ADD]) } }
             return@LazyColumn
         }
         panel.problem?.let { item { Text(strings.error(it)) } }
+        if (panel.problem != null && panel.item == null && panel.selection?.website == Website.DOUYIN)
+            item { ParserActions(workspace, panel, strings) }
         if (panel.loading) item {
             Text(strings.stage(Stage.RESOLVING))
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
@@ -338,35 +342,48 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
                     Text(strings[if (panel.useDefaults) Label.REVOKE_DEFAULTS else Label.USE_DEFAULTS])
                 }
             }
-        } else if (media == null && panel.problem != null) item {
+        } else if (media == null && panel.problem != null && panel.selection?.website != Website.DOUYIN) item {
             Button({ workspace.configure(panel.options.mediaIndex, panel.offset) }) { Text(strings[Label.RETRY]) }
         }
         else if (media != null) {
             item { Text(media.title ?: media.id, maxLines = 4, overflow = TextOverflow.Ellipsis) }
-            if (media.entries.isNotEmpty()) {
+            if (media.album || media.entries.isNotEmpty()) {
                 item { Text(strings[Label.GROUP]) }
                 item {
                     FlowRow {
-                        TextButton(onClick = workspace::selectPage) { Text(strings[Label.SELECT_PAGE]) }
+                        TextButton(enabled = panel.canToggle, onClick = workspace::selectPage) { Text(strings[panel.selectionLabel]) }
                         if (panel.selected.isNotEmpty()) Button(onClick = { workspace.submit() }, enabled = !panel.submitting) {
                             Text("${strings[Label.SELECTED]} (${panel.selected.size})")
                         }
                         if (panel.offset > 0) TextButton(onClick = { workspace.configure(offset = panel.offset - 50) }) {
                             Text(strings[Label.PREVIOUS])
                         }
-                        if (media.entries.size > 50) TextButton(onClick = { workspace.configure(offset = panel.offset + 50) }) {
+                        if (!media.album && media.entries.size > 50) TextButton(onClick = { workspace.configure(offset = panel.offset + 50) }) {
                             Text(strings[Label.NEXT])
                         }
                     }
                 }
-                itemsIndexed(media.entries.take(50)) { index, item ->
+                if (media.album) {
+                    items(panel.visibleEntries.chunked(2)) { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { entry ->
+                                key(entry.id, entry.position) {
+                                    AlbumTile(workspace, panel, entry, strings, Modifier.weight(1f))
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                } else itemsIndexed(panel.visibleEntries) { index, item ->
                     val position = item.position ?: panel.offset + index + 1
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(position in panel.selected, onCheckedChange = { workspace.toggleEntry(position, item.id) })
+                        Checkbox(panel.selected[position] == item.id, enabled = item.available && !panel.submitting, onCheckedChange = { workspace.toggleEntry(position, item.id) })
                         TextButton(onClick = { workspace.configure(position) }) { Text(item.title ?: item.id) }
                     }
                 }
             } else {
+                if (media.website == Website.DOUYIN && media.streams.none { it.watermark == Watermark.CLEAN })
+                    item { Text(strings[Label.NO_CLEAN]) }
                 if (media.type.kind == MediaKind.UNKNOWN) item { Text(strings[Label.UNKNOWN]) }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -403,7 +420,7 @@ private fun Configuration(workspace: Workspace, panel: Panel, strings: Strings) 
                 items(media.choices(options)) { stream ->
                     FilterChip(stream.id in options.streams,
                         onClick = { workspace.options(options.withStream(stream)) },
-                        label = { Text(stream.description()) })
+                        label = { Text(stream.display(media.website, strings)) })
                 }
             }
         }
@@ -419,7 +436,7 @@ private fun Formats(workspace: Workspace, panel: Panel, strings: Strings) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected == null, onClick = { workspace.options(options.withFormat(null)) },
                 label = { Text(strings[Label.AUTO]) })
-            for (format in outputs) {
+            for (format in outputs.filterNot { panel.selection?.website == Website.DOUYIN && it == OutputFormat.GIF }) {
                 FilterChip(selected == format, onClick = { workspace.options(options.withFormat(format)) },
                     label = { Text(format.title) })
             }

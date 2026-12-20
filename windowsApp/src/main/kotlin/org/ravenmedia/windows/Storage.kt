@@ -50,6 +50,29 @@ class WindowsTasks(path: Path) : TaskTable {
 }
 
 class WindowsFiles(private val destination: () -> Path) : Publisher {
+    private fun douyin(): Path {
+        val root = Files.createDirectories(destination()).toRealPath()
+        val child = Files.createDirectories(root.resolve("Douyin"))
+        if (child.toRealPath() != child) throw RavenException(FailureCode.STORAGE)
+        return child
+    }
+
+    override fun reserveAlbum(date: String): String {
+        val folder = douyin()
+        return allocateAlbum(date) {
+            try { Files.createDirectory(folder.resolve(it)); true }
+            catch (_: FileAlreadyExistsException) { false }
+        }
+    }
+
+    override fun forTask(task: TaskSpec): Publisher {
+        if (task.source.website != Website.DOUYIN) return this
+        val root = douyin()
+        val folder = task.options.albumDirectory?.let { root.resolve(it) } ?: root
+        if (folder != folder.toRealPath()) throw RavenException(FailureCode.STORAGE)
+        return WindowsFiles { folder }
+    }
+
     override fun open(artifact: Artifact): java.io.InputStream {
         val file = Path.of(artifact.location)
         require(Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))

@@ -3,6 +3,26 @@
 package org.ravenmedia.core
 
 enum class Label(val en: String, val zh: String) {
+    DOUYIN("Douyin", "抖音"), CLEAN_SOURCE("No watermark", "无水印"), MARKED("Watermarked", "有水印"),
+    MARK_UNKNOWN("Watermark unknown", "水印状态未知"), PREFER_CLEAN("Prefer unwatermarked", "无水印优先"),
+    NO_CLEAN("No confirmed unwatermarked source", "未找到明确无水印的版本"),
+    IMAGE_ITEM("Image", "图片"), VIDEO_ITEM("Video", "视频"), MISSING_ITEM("Unavailable", "不可用"),
+    SWITCH_PARSER("Switch parser", "切换解析方式"), USE_COOKIE("Use imported Cookie", "使用已导入的 Cookie"),
+    ALBUM_RULE("Albums use a dated folder and original item numbers.", "图集按日期创建目录，保留原始序号。"),
+    DATE_NAME("Date", "日期"), TITLE_NAME("Title", "标题"), TEMPLATE_NAME("Template", "模板"),
+    TEMPLATE_HINT("Use only the fields shown. Missing values use the creation date.", "只支持下列字段，缺失值将使用创建日期。"),
+    COOKIE_ERROR("Could not import or change Cookie. Check the file, domain and expiry.", "无法导入或修改 Cookie，请检查文件、域名和有效期。"),
+    IMPORT_FILE("Import cookies.txt", "导入 cookies.txt"), NO_COOKIE("No Cookie imported", "未导入 Cookie"),
+    COOKIE_DATE("Cookie updated", "Cookie 更新时间"), COOKIE_REMOVE("Delete Cookie", "删除 Cookie"),
+    COOKIE_HINT("Paste Cookie header value", "粘贴 Cookie 请求头值"),
+    ABOUT("About Levia", "关于 Levia"), UPDATES("Check for updates", "检查更新"),
+    RELEASES("All releases", "发布列表"), LATEST("Latest stable version", "最新正式版本"),
+    LOOKING("Checking…", "正在检查…"), NEW_VERSION("Update available", "发现更新"),
+    CURRENT("Up to date", "已是最新"), NO_STABLE("No stable releases", "暂无正式版"),
+    UPDATE_NETWORK("Network error or timeout", "网络错误或超时"), RATE_LIMIT("Rate limited", "请求受限"),
+    API_ERROR("Release API error", "发布接口错误"), COMPARE_ERROR("Cannot compare versions", "无法比较版本"),
+    FULL_NOTES("Show full notes", "展开全文"), RELEASE_PAGE("Open release", "打开正式版页面"),
+    INSTALLER("Open download in browser", "在浏览器中下载"),
     DOWNLOAD("Download", "下载"), DOWNLOAD_SETTINGS("Download settings", "下载设置"), QUALITY("Quality", "画质"),
     ARTWORK("Video cover", "视频封面"), EXPAND("Expand", "展开"), COLLAPSE("Collapse", "收起"),
     HOME("Home", "首页"), TASKS("Downloads", "下载"), HISTORY("History", "历史"),
@@ -56,7 +76,8 @@ enum class Label(val en: String, val zh: String) {
     CHOOSE_ONE("Configure one link at a time.", "请逐条配置链接。"),
     SIZE("Width in pixels", "宽度（像素）"), FPS("Frames per second", "帧率"),
     KEEP("Keep source", "保留源文件"), GROUP("Select an item", "选择条目"), BACK("Back", "返回"),
-    SELECT_PAGE("Select page", "选择本页"), SELECTED("Download selected", "下载所选"),
+    SELECT_PAGE("Select page", "全选本页"), CLEAR_PAGE("Deselect page", "取消本页全选"),
+    SELECT_ALL("Select all", "全选"), CLEAR_ALL("Deselect all", "取消全选"), SELECTED("Download selected", "下载所选"),
     NEXT("Next page", "下一页"), PREVIOUS("Previous page", "上一页"),
     PREVIEW("Output", "输出格式"), SHARE("Share", "分享"), LIMIT("First 50 entries", "仅显示前 50 项"),
     USE_DEFAULTS("Download when ready", "解析完成后按默认设置下载"),
@@ -99,6 +120,11 @@ class Strings(private val chinese: Boolean) {
         FailureCode.PRIVATE_NETWORK -> choose("Network route unavailable or blocked", "网络路径不可用或已被阻止")
         FailureCode.COMPONENT_UNAVAILABLE -> choose("Media engine unavailable", "媒体组件不可用")
         FailureCode.NETWORK -> choose("Network error", "网络错误")
+        FailureCode.COOKIE_INVALID -> choose("Cookie invalid or expired. Import again.", "Cookie 无效或已过期，请重新导入")
+        FailureCode.DENIED -> choose("Permission denied", "权限不足")
+        FailureCode.DELETED -> choose("Work deleted", "作品已删除")
+        FailureCode.PARSER -> choose("Unrecognized page", "无法识别作品页面")
+        FailureCode.UNSUPPORTED_WORK -> choose("Unsupported work or collection", "不支持此类作品或合集")
         FailureCode.UNAVAILABLE -> choose("Media unavailable or access restricted", "媒体不可用或访问受限")
         FailureCode.SELECTION -> choose("Select an item or stream in Configure", "请在详细配置中重新选择条目或媒体流")
         FailureCode.UNSUPPORTED -> choose("Unsupported format", "不支持此格式")
@@ -112,17 +138,20 @@ class Strings(private val chinese: Boolean) {
     private fun choose(en: String, zh: String) = if (chinese) zh else en
 }
 
-fun TaskState.label(): String = artifacts.firstOrNull()?.name ?: "${spec.source.website}   ${spec.created.localFileBase}"
+fun TaskState.label(): String = spec.options.albumDirectory?.let { "Douyin/$it/" + (artifacts.firstOrNull()?.name ?: spec.options.mediaIndex.toString().padStart(spec.options.albumDigits, '0')) } ?: artifacts.firstOrNull()?.name ?: "${spec.source.website}   ${spec.created.localFileBase}"
 
 fun TaskState.metrics(): String {
     val data = progress ?: return ""
     return buildString {
         data.fraction?.let { append("  ${(it * 100).toInt()}%") }
-        data.bytes?.let { append("  ${it / 1024} KiB") }
+        data.bytes?.let { append(if (data.totalBytes == null) "  $it B" else "  ${it / 1024} KiB") }
         data.bytesPerSecond?.let { append("  ${it / 1024} KiB/s") }
         data.secondsRemaining?.let { append("  ETA ${it}s") }
     }
 }
+
+fun MediaStream.display(site: Website?, strings: Strings) = if (site != Website.DOUYIN) description()
+    else (description().substringAfter("  ·  ", "") + "  " + strings[watermark.label]).trim()
 
 fun MediaStream.description() = listOfNotNull(
     id, extension, height?.let { "${it}p" }, fps?.let { "$it fps" }, videoCodec?.takeUnless { it == "none" },

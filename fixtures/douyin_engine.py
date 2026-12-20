@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Offline transport for the real Douyin parser, selector and download pipeline."""
+import io
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.environ["RAVEN_TEST_ENGINE"])
+sys.path.insert(0, sys.argv[1])
+import raven_engine
+from yt_dlp import YoutubeDL
+
+album = "https://www.douyin.com/note/123"
+cdn = "https://a.douyinpic.com/"
+rows = [{"uri": "first", "url_list": [cdn + "image?private=sentinel"]}, None,
+        {"video": {"vid": "clip", "play_addr": {"url_list": [cdn + "movie"], "height": 108}}},
+        {"uri": "bad", "url_list": [cdn + "error"]}]
+
+
+def transport(self, request):
+    url = request.url
+    assert self.params["retries"] == self.params["fragment_retries"] == self.params["extractor_retries"] == 0
+    assert not any("sentinel" in arg for arg in sys.argv)
+    if url == album:
+        assert request.headers.get("Cookie") == "sample=sentinel"
+        data = ("<script>window._ROUTER_DATA = " + json.dumps({"aweme_id": "123", "images": rows}) + ";</script>").encode()
+    else:
+        assert not request.headers.get("Cookie")
+        data = {cdn + "movie": Path(os.environ["TEST_CLIP"]).read_bytes(),
+                cdn + "image?private=sentinel": Path(os.environ["TEST_IMAGE"]).read_bytes(),
+                cdn + "error": b"<html>login page</html>"}[url]
+    result = io.BytesIO(data)
+    result.headers = {"Content-Length": str(len(data))}
+    result.status = 200
+    return result
+
+
+YoutubeDL.urlopen = transport
+sys.exit(raven_engine.main())

@@ -13,6 +13,7 @@ class PreparedDownload internal constructor(
     private val source: SourceLink, private val index: Int?, private val settings: EngineSettings,
     private val previewTrace: ((RequestTrace) -> Unit)?,
 ) {
+    init { require(source.website != Website.DOUYIN) }
     internal val id = UUID.randomUUID().toString()
     private val workspace = directory.resolve(id)
     internal val ready = CompletableDeferred<Pair<MediaItem, ByteArray?>>()

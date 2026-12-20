@@ -25,7 +25,7 @@ fun DiagnosticsForm(workspace: Workspace, strings: Strings) {
         Command(strings[Label.ERRORS], errorsOnly) { errorsOnly = true; report = null }
         Command(strings[Label.ALL_EVENTS], !errorsOnly) { errorsOnly = false; report = null }
     }
-    Command(strings[Label.REPORT], false) { report = Diagnostics.preview(workspace.queue.states.value, Client.WINDOWS, errorsOnly, System.currentTimeMillis()) }
+    Command(strings[Label.REPORT], false) { report = Diagnostics.preview(workspace.queue.states.value, Client.WINDOWS, errorsOnly, System.currentTimeMillis(), version = displayVersion) }
     report?.let { preview ->
         Text(preview.ifEmpty { strings[Label.NO_EVENTS] })
         if (preview.isNotEmpty()) {

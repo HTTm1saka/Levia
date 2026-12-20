@@ -15,14 +15,14 @@ import org.ravenmedia.local.Workspace
 fun SiteForm(workspace: Workspace, strings: Strings) {
     val saved by workspace.sites.collectAsState()
     var site by remember { mutableStateOf(Website.BILIBILI) }
-    val preset = saved[site] ?: SitePreset()
+    val preset = saved[site] ?: site.defaultPreset()
     var template by remember(site, preset.nameTemplate) { mutableStateOf(preset.nameTemplate) }
     var rejected by remember(site) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings[Label.PRESETS])
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (item in Website.entries - Website.LOCAL) {
-                FilterChip(site == item, onClick = { site = item }, label = { Text(item.name) })
+                FilterChip(site == item, onClick = { site = item }, label = { Text(if (item == Website.DOUYIN) strings[Label.DOUYIN] else item.name) })
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -37,17 +37,21 @@ fun SiteForm(workspace: Workspace, strings: Strings) {
         }
         Text(strings[Label.PREVIEW])
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (format in listOf(null) + outputs) {
+            for (format in listOf(null) + outputs.filterNot { site == Website.DOUYIN && it == OutputFormat.GIF }) {
                 val title = format?.title ?: strings[Label.AUTO]
                 val next = preset.copy(format = format, quality = preset.snapshot().withFormat(format).quality)
                 FilterChip(preset.format == format, { workspace.preset(site, next) }, label = { Text(title) })
             }
         }
+        if (site == Website.DOUYIN) {
+            DouyinSettings(workspace, strings, preset)
+        }
         if (site == Website.X) {
             Text("yyyyMMddHHmm")
         } else {
+            if (site == Website.DOUYIN) Text(strings[Label.TEMPLATE_HINT])
             OutlinedTextField(template, { template = it.take(160); rejected = false },
-                modifier = Modifier.fillMaxWidth(), label = { Text(strings[Label.FILE_NAME]) }, isError = rejected)
+                modifier = Modifier.fillMaxWidth(), label = { Text(strings[if (site == Website.DOUYIN) Label.TEMPLATE_NAME else Label.FILE_NAME]) }, isError = rejected)
             Text("{title}   {platform}   {id}   {download_date}   {resolution}   {fps}   {codec}   {type}   {index}")
             val apply = {
                 rejected = runCatching { workspace.preset(site, preset.copy(nameTemplate = template)) }.isFailure

@@ -45,8 +45,8 @@ fun main() {
         val lock = channel.tryLock() ?: return
         lock.use {
             val pipeline = Pipeline(Files.createDirectories(root.resolve("work")), components(root),
-                WindowsFiles(::destination))
-            TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3).use { queue ->
+                WindowsFiles(::destination), DouyinCookies(root.resolve("douyin.dat"), WindowsProtection))
+            TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3, appBuild = displayVersion).use { queue ->
                 application(exitProcessOnExit = false) {
                     val image = remember { ImageIO.read(WindowsTasks::class.java.getResource("/raven.png")) }
                     val icon = remember { BitmapPainter(image.toComposeImageBitmap()) }
@@ -149,7 +149,7 @@ private fun WindowScope.RavenWindow(workspace: Workspace, language: String, chan
                         Command(strings[Label.MENU], modifier = Modifier.fillMaxWidth().height(54.dp),
                             icon = "\uE700", showText = false, quiet = true) { expanded = !expanded }
                         Box {
-                            val offset by animateDpAsState((navigation.indexOfFirst { it.first == panel.page } * 46 + 10).dp,
+                            val offset by animateDpAsState((navigation.indexOfFirst { it.first == (if (panel.page == Label.ABOUT) Label.SETTINGS else panel.page) } * 46 + 10).dp,
                                 tween(theme.duration(200)))
                             Box(Modifier.offset(y = offset).width(4.dp).height(26.dp).background(theme.accent))
                             Column {
@@ -175,6 +175,7 @@ private fun WindowScope.RavenWindow(workspace: Workspace, language: String, chan
                                     item { LinkInput(workspace, panel, strings) }
                                     item { Text(strings[Label.RECENT], fontSize = 20.sp) }
                                 }
+                                Label.ABOUT -> item { About(workspace, strings) }
                                 Label.SETTINGS -> item {
                                     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
                                         Text(strings[Label.APPEARANCE], fontSize = 20.sp)
@@ -209,6 +210,7 @@ private fun WindowScope.RavenWindow(workspace: Workspace, language: String, chan
                                                 preferences.put("folder", folder)
                                             }
                                         }
+                                        Command(strings[Label.ABOUT]) { workspace.navigate(Label.ABOUT) }
                                     }
                                 }
                                 else -> Unit
@@ -277,7 +279,7 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, mo
                 for (option in Quality.entries - Quality.AUDIO) Command(strings[option.label], quality == option) { quality = option }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (format in outputs) Command(format.title) { workspace.redownload(state, format, quality) }
+                for (format in outputs.filterNot { state.spec.source.website == Website.DOUYIN && it == OutputFormat.GIF }) Command(format.title) { workspace.redownload(state, format, quality) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

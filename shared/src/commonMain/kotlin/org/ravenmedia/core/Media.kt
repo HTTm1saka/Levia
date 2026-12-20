@@ -5,13 +5,13 @@ package org.ravenmedia.core
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Website { BILIBILI, YOUTUBE, X, OTHER, LOCAL }
+enum class Website { BILIBILI, YOUTUBE, X, OTHER, LOCAL, DOUYIN }
 
 @Serializable
 data class SourceLink(val url: String, val website: Website)
 
 @Serializable
-enum class MediaKind { VIDEO, AUDIO, ANIMATED_GIF, UNKNOWN }
+enum class MediaKind { VIDEO, AUDIO, ANIMATED_GIF, UNKNOWN, IMAGE }
 
 @Serializable
 data class MediaType(val kind: MediaKind, val evidence: String? = null) {
@@ -25,6 +25,9 @@ data class MediaType(val kind: MediaKind, val evidence: String? = null) {
 }
 
 @Serializable
+enum class Watermark(val label: Label) { CLEAN(Label.CLEAN_SOURCE), MARKED(Label.MARKED), UNKNOWN(Label.MARK_UNKNOWN) }
+
+@Serializable
 data class MediaStream(
     val id: String,
     val extension: String?,
@@ -35,6 +38,7 @@ data class MediaStream(
     val fps: Double?,
     val sizeEstimate: Long?,
     val language: String?,
+    val watermark: Watermark = Watermark.UNKNOWN,
 )
 
 @Serializable
@@ -48,6 +52,10 @@ data class MediaItem(
     val website: Website? = null,
     val position: Int? = null,
     val subtitles: List<SubtitleTrack> = emptyList(),
+    @kotlinx.serialization.Transient val preview: String? = null,
+    val canonical: String? = null,
+    val album: Boolean = false,
+    val available: Boolean = true,
 )
 
 @Serializable
@@ -104,9 +112,17 @@ data class DownloadOptions(
     val gif: GifOptions = GifOptions(),
     val mediaIndex: Int? = null,
     val mediaId: String? = null,
+    val preferClean: Boolean = true,
+    val webParser: Boolean = false,
+    val useCookie: Boolean = false,
+    val albumDirectory: String? = null,
+    val albumDigits: Int = 2,
+    val image: Boolean = false,
 ) {
     init {
         require(nameTemplate.length in 1..160 && NameTemplate.valid(nameTemplate))
+        require(albumDirectory == null || albumDirectory.matches(Regex("[0-9]{12}(_[0-9]{2,})?")))
+        require(albumDigits in 2..10)
         require(mediaIndex == null || mediaIndex > 0)
         require(streams.size <= 2 && streams.distinct().size == streams.size)
         require(streams.all { it.matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}")) })

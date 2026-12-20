@@ -19,12 +19,29 @@ data class Panel(
     val requests: List<RequestTrace> = emptyList(),
     val offset: Int = 0,
     val selected: Map<Int, String> = emptyMap(),
+    val overrides: Map<Int, DownloadOptions> = emptyMap(),
+    val pending: List<SourceLink> = emptyList(),
     val poster: ByteArray? = null,
     val configuring: Boolean = false,
     val submitting: Boolean = false,
     val useDefaults: Boolean = false,
 ) {
-    val canConfirmEarly get() = configuring && loading && selection != null &&
+    val visibleEntries get() = item?.let { if (it.album) it.entries else it.entries.take(50) }.orEmpty()
+    val selectable by lazy {
+        visibleEntries.mapIndexedNotNull { index, entry ->
+            if (entry.available) (entry.position ?: offset + index + 1) to entry.id else null
+        }.toMap()
+    }
+    val canToggle get() = !loading && !submitting && selectable.isNotEmpty()
+    private val full get() = selectable.isNotEmpty() && selectable.all { selected[it.key] == it.value }
+    val selectionLabel get() = if (item?.album == true) {
+        if (full) Label.CLEAR_ALL else Label.SELECT_ALL
+    } else if (full) Label.CLEAR_PAGE else Label.SELECT_PAGE
+
+    fun toggleRange() = if (!canToggle) this else copy(
+        selected = if (full) selected - selectable.keys else selected + selectable)
+
+    val canConfirmEarly get() = configuring && loading && selection != null && selection.website != Website.DOUYIN &&
         options.mediaIndex == null && offset == 0 && selected.isEmpty() && !submitting && problem == null
 
     fun acceptsDefault(media: MediaItem) = canConfirmEarly && useDefaults &&
@@ -51,9 +68,10 @@ class Workspace(
         presets.value = next
     }
 
-    private fun presetFor(site: Website) = presets.value[site] ?: SitePreset()
+    private fun presetFor(site: Website) = presets.value[site] ?: site.defaultPreset()
 
     fun receive(value: String) {
+        if (mutable.value.submitting) return
         resetInput(WebLinks.shareText(value))
         if (value.length > WebLinks.maxInput) return
         val site = WebLinks.parse(value).singleOrNull()?.website ?: return
@@ -100,11 +118,13 @@ class Workspace(
     }
 
     fun navigate(page: Label) {
+        if (mutable.value.submitting) return
         cancelPreview()
         mutable.update { Panel(page = page, text = it.text) }
     }
 
     fun input(value: String) {
+        if (mutable.value.submitting) return
         if (value.length > WebLinks.maxInput) return problem(FailureCode.INVALID_LINK)
         val old = mutable.value.text
         val pasted = value.length > old.length + 1 || (value.startsWith("http") && !value.startsWith(old) && value.length > 10)
@@ -123,7 +143,7 @@ class Workspace(
         val panel = mutable.value
         val links = WebLinks.parse(panel.text)
         if (links.isEmpty()) return problem(FailureCode.INVALID_LINK)
-        if (links.size > 1 || panel.loading || panel.item != null) {
+        if (links.size > 1 || panel.loading || panel.item != null || panel.selection?.website == Website.DOUYIN) {
             mutable.update { it.copy(configuring = true) }
         } else configure()
     }
@@ -140,28 +160,34 @@ class Workspace(
 
     fun toggleEntry(position: Int, id: String) {
         mutable.update { panel ->
-            val selected = if (position in panel.selected) panel.selected - position else panel.selected + (position to id)
+            if (!panel.canToggle || panel.selectable[position] != id) return@update panel
+            val selected = if (panel.selected[position] == id) panel.selected - position else panel.selected + (position to id)
             panel.copy(selected = selected)
         }
     }
 
-    fun selectPage() {
-        mutable.update { panel ->
-            val entries = panel.item?.entries.orEmpty().take(50).mapIndexed { index, item ->
-                (item.position ?: panel.offset + index + 1) to item.id
-            }
-            panel.copy(selected = panel.selected + entries)
-        }
-    }
+    fun selectPage() = mutable.update { it.toggleRange() }
 
     fun configure(index: Int? = null, offset: Int = 0) = resolve(index, offset, true)
 
-    private fun resolve(index: Int?, offset: Int, show: Boolean, debounce: Long = 0) {
+    fun retryDouyin(web: Boolean = panel.value.options.webParser, cookie: Boolean = panel.value.options.useCookie) =
+        resolve(null, 0, true, web = web, cookie = cookie)
+
+    fun albumOptions(position: Int, options: DownloadOptions) {
+        mutable.update { if (it.submitting || position !in it.selectable) it
+            else it.copy(overrides = it.overrides + (position to options)) }
+    }
+
+    private fun resolve(index: Int?, offset: Int, show: Boolean, debounce: Long = 0,
+                        web: Boolean = false, cookie: Boolean = false, quick: Boolean = false) {
+        if (mutable.value.submitting) return
         val source = mutable.value.selection ?: WebLinks.parse(mutable.value.text).singleOrNull()
             ?: return problem(FailureCode.INVALID_LINK)
         cancelPreview()
+        val douyin = source.website == Website.DOUYIN
+        val options = presetFor(source.website).snapshot().copy(mediaIndex = index, webParser = web, useCookie = cookie)
         mutable.update { it.copy(loading = true, useDefaults = false, offset = offset, selection = source, item = null, poster = null, configuring = show,
-            options = presetFor(source.website).snapshot().copy(mediaIndex = index), problem = null, requests = emptyList()) }
+            options = options, problem = null, requests = emptyList()) }
         lookup = scope.launch {
             try {
                 delay(debounce)
@@ -170,14 +196,21 @@ class Workspace(
                         it.copy(requests = Diagnostics.record(it.requests, row))
                     }
                 }
-                val session = if (preconnect && offset == 0) queue.prepare(source, index, saved.value, trace) else null
+                val session = if (!douyin && preconnect && offset == 0) queue.prepare(source, index, saved.value, trace) else null
                 prepared = session
-                val (media, cover) = session?.ready?.await() ?: (queue.details(source, index, offset, trace) to null)
+                val (media, cover) = session?.ready?.await() ?: (queue.details(source, index, offset, trace, options) { canonical ->
+                    if (isActive && douyin) mutable.update { if (it.selection == source) it.copy(selection = canonical) else it }
+                } to null)
                 ensureActive()
-                val confirmed = mutable.value.acceptsDefault(media)
+                val confirmed = mutable.value.acceptsDefault(media) || quick && !media.album && media.entries.isEmpty()
+                val canonical = if (douyin) media.canonical?.let(WebLinks::parseOne)?.takeIf { it.website == Website.DOUYIN }
+                    ?: throw RavenException(FailureCode.INVALID_LINK) else source
                 mutable.update {
                     it.copy(loading = false, useDefaults = false, item = media, poster = cover, offset = offset,
-                        selected = if (index == null) it.selected else emptyMap(),
+                        selection = canonical,
+                        selected = if (index == null && !douyin) it.selected.filter { (pos, id) ->
+                            media.entries.none { entry -> entry.position == pos && (entry.id != id || !entry.available) }
+                        } else emptyMap(),
                         options = it.options.copy(mediaIndex = index, mediaId = media.id))
                 }
                 if (confirmed) submit()
@@ -191,41 +224,73 @@ class Workspace(
     }
 
     fun options(value: DownloadOptions) {
-        mutable.update { it.copy(options = value) }
+        mutable.update { if (it.submitting) it else it.copy(options = value) }
     }
 
     fun submit() {
         val current = mutable.value
-        if (current.submitting) return
+        if (current.submitting || current.loading) return
+        if ((current.item?.album == true || current.item?.entries?.isNotEmpty() == true) && current.selected.isEmpty()) return
         val links = when {
             current.selection != null -> listOf(current.selection)
             else -> WebLinks.parse(current.text)
         }
         if (links.isEmpty()) return problem(FailureCode.INVALID_LINK)
+        if (current.item == null && links.any { it.website == Website.DOUYIN }) {
+            if (current.selection != null && current.problem != null) {
+                mutable.update { it.copy(configuring = true) }
+                return
+            }
+            val next = links.first { it.website == Website.DOUYIN }
+            mutable.update { it.copy(selection = next, pending = links - next) }
+            resolve(null, 0, true, quick = true)
+            return
+        }
+        if (!mutable.compareAndSet(current, current.copy(submitting = true))) return
         val session = prepared
         prepared = null
-        mutable.update { it.copy(submitting = true) }
         val options = current.options
         scope.launch {
             try {
                 if (current.selected.isNotEmpty() && current.selection != null) {
                     session?.abandon()
-                    for ((index, id) in current.selected.toSortedMap()) {
-                        val selected = options.copy(mediaIndex = index, mediaId = id.takeIf { it.isNotEmpty() }, engine = saved.value, audio = audio.value)
-                        queue.submit(current.selection, selected)
+                    val album = current.item?.takeIf { it.album }
+                    val entries = album?.entries?.associateBy { it.position }
+                    val tasks = current.selected.toSortedMap().map { (index, id) ->
+                        val selected = (current.overrides[index] ?: options).copy(mediaIndex = index,
+                            mediaId = id.takeIf { it.isNotEmpty() }, engine = saved.value, audio = audio.value)
+                        if (album == null) selected else {
+                            val entry = entries?.get(index)?.takeIf { it.id == id && it.available }
+                                ?: throw RavenException(FailureCode.SELECTION)
+                            selected.copy(image = entry.type.kind == MediaKind.IMAGE,
+                                albumDigits = maxOf(2, album.entries.size.toString().length)).pin(entry)
+                        }
+                    }
+                    val reservation = if (album != null) queue.reserveAlbum() else null
+                    for (task in tasks) {
+                        queue.submit(current.selection, task.copy(albumDirectory = reservation?.second),
+                            created = reservation?.first)
                     }
                 } else {
                     for (link in links) {
-                        val chosen = if (current.selection == null) presetFor(link.website).snapshot() else options
+                        val chosen = when {
+                            current.selection == null -> presetFor(link.website).snapshot()
+                            link.website == Website.DOUYIN -> options.pin(requireNotNull(current.item))
+                            else -> options
+                        }
                         queue.submit(link, chosen.copy(engine = saved.value, audio = audio.value), session, current.requests)
                     }
                 }
-                mutable.value = Panel(page = Label.TASKS)
+                if (current.pending.isEmpty()) mutable.value = Panel(page = Label.TASKS)
+                else {
+                    mutable.value = Panel(text = current.pending.joinToString("\n") { it.url })
+                    submit()
+                }
             } catch (error: Exception) {
                 session?.abandon()
                 if (error is CancellationException) throw error
                 mutable.update { it.copy(submitting = false) }
-                problem(FailureCode.STORAGE)
+                problem((error as? RavenException)?.code ?: FailureCode.STORAGE)
             }
         }
     }
@@ -262,10 +327,16 @@ class Workspace(
     }
 }
 
+private fun DownloadOptions.pin(media: MediaItem): DownloadOptions {
+    if (image) return this
+    val ids = media.select(copy(allowMixed = true)).map { it.id }
+    return copy(streams = ids)
+}
+
 val TaskState.retired get() = spec.source.website == Website.LOCAL ||
     spec.options.format?.retired == true || checkpoint?.format?.retired == true
 
-val TaskState.canReselect get() = spec.source.website != Website.LOCAL &&
+val TaskState.canReselect get() = !spec.options.image && spec.source.website != Website.LOCAL &&
     stage in setOf(Stage.FAILED, Stage.PAUSED, Stage.CANCELED) &&
     (retired || failure in setOf(FailureCode.INCOMPATIBLE, FailureCode.SELECTION, FailureCode.UNSUPPORTED, FailureCode.SUBTITLE))
 

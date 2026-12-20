@@ -19,6 +19,7 @@ data class SitePreset(
     val quality: Quality = Quality.BEST,
     val format: OutputFormat? = null,
     val nameTemplate: String = "{title}",
+    val preferClean: Boolean = true,
 ) {
     init {
         require(nameTemplate.length in 1..160)
@@ -26,8 +27,10 @@ data class SitePreset(
         require(NameTemplate.valid(nameTemplate))
     }
 
-    fun snapshot() = DownloadOptions(format = format, quality = quality, nameTemplate = nameTemplate)
+    fun snapshot() = DownloadOptions(format = format, quality = quality, nameTemplate = nameTemplate, preferClean = preferClean)
 }
+
+fun Website.defaultPreset() = if (this == Website.DOUYIN) SitePreset(nameTemplate = "{download_date}") else SitePreset()
 
 object NameTemplate {
     private val key = Regex("""\{([a-z_]+)\}""")
@@ -41,6 +44,7 @@ object NameTemplate {
 
     fun render(spec: TaskSpec, media: MediaItem, stream: MediaStream?): String {
         if (spec.source.website == Website.X || media.website == Website.X) return spec.created.localFileBase
+        if (spec.options.albumDirectory != null) return requireNotNull(spec.options.mediaIndex).toString().padStart(spec.options.albumDigits, '0')
         val values = mapOf(
             "title" to media.title, "platform" to spec.source.website.name, "id" to media.id,
             "download_date" to spec.created.localFileBase, "resolution" to stream?.height?.let { "${it}p" },

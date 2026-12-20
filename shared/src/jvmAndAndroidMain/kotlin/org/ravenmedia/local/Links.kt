@@ -58,6 +58,7 @@ object WebLinks : LinkNormalizer {
         ) return null
 
         val website = when {
+            host.belongsTo("douyin.com") -> Website.DOUYIN
             host.belongsTo("bilibili.com") || host in biliShort -> Website.BILIBILI
             host.belongsTo("youtube.com") || host == "youtu.be" -> Website.YOUTUBE
             host.belongsTo("x.com") || host.belongsTo("twitter.com") -> Website.X
@@ -65,6 +66,11 @@ object WebLinks : LinkNormalizer {
         }
         val path = uri.path.orEmpty()
         val supportedPath = when (website) {
+            Website.DOUYIN -> uri.port == -1 && when (host) {
+                "v.douyin.com" -> shortPath.matches(uri.rawPath.orEmpty())
+                "douyin.com", "www.douyin.com" -> Regex("/(video|note)/[0-9]{1,24}/?").matches(uri.rawPath.orEmpty())
+                else -> false
+            }
             Website.X -> xPost.matches(path)
             Website.BILIBILI -> when {
                 host in biliShort -> shortPath.matches(uri.rawPath.orEmpty())
@@ -81,6 +87,8 @@ object WebLinks : LinkNormalizer {
         }
         if (!supportedPath) return null
         val normalized = when {
+            website == Website.DOUYIN -> "https://" + (if (host == "v.douyin.com") host else "www.douyin.com") + path.trimEnd('/') +
+                if (host == "v.douyin.com") "/" else ""
             host in biliShort && uri.port == -1 -> "https://$host" + uri.rawPath +
                 (uri.rawQuery?.let { "?$it" } ?: "")
             host == "m.bilibili.com" && bilibiliVideo.matches(path) && uri.port == -1 ->
@@ -92,7 +100,7 @@ object WebLinks : LinkNormalizer {
 
     fun shareText(value: String): String {
         val links = parse(value)
-        return if (links.isNotEmpty() && links.all { it.website == Website.BILIBILI })
+        return if (links.isNotEmpty() && links.all { it.website == Website.BILIBILI || it.website == Website.DOUYIN })
             links.joinToString("\n") { it.url } else value
     }
 
