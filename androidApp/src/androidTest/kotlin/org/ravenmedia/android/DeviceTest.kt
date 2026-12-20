@@ -4,6 +4,7 @@ package org.ravenmedia.android
 
 import android.net.Uri
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -49,7 +50,20 @@ class DeviceTest {
 
     @Test fun recentSheetTouchesImeAndWaitsToExpand() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            // The arrow label changes at animation start. During motion the header
+            // exposes both actions, and only the opposite action at each endpoint.
+            fun waitForEndpoint(expanded: Boolean) {
+                waitForHomeNode { node ->
+                    if (node.text?.toString() !in setOf(Label.RECENT.zh, Label.RECENT.en)) return@waitForHomeNode false
+                    val header = node.parent ?: return@waitForHomeNode false
+                    header.refresh() &&
+                        (AccessibilityAction.ACTION_EXPAND in header.actionList) == !expanded &&
+                        (AccessibilityAction.ACTION_COLLAPSE in header.actionList) == expanded
+                }
+            }
             fun tap(node: android.view.accessibility.AccessibilityNodeInfo) {
+                // API 31 can cache a virtual node at its mid-animation position.
+                check(node.refresh())
                 val bounds = android.graphics.Rect().also { node.getBoundsInScreen(it) }
                 val start = SystemClock.uptimeMillis()
                 for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -81,15 +95,17 @@ class DeviceTest {
                 val top = keyboardHeight()
                 assertTrue("Enable the on-screen keyboard on the test device", top > 0)
                 val header = waitForHomeNode { it.text?.toString() in setOf(Label.RECENT.zh, Label.RECENT.en) }
-                val rect = android.graphics.Rect().also { header.parent.getBoundsInScreen(it) }
+                val panel = header.parent
+                check(panel.refresh())
+                val rect = android.graphics.Rect().also { panel.getBoundsInScreen(it) }
                 android.util.Log.i("LeviaSheet", "panel bottom=${rect.bottom}, IME top=$top")
                 assertEquals(top.toDouble(), rect.bottom.toDouble(), 1.0)
                 tap(waitForHomeNode { it.contentDescription?.toString() in setOf(Label.EXPAND.zh, Label.EXPAND.en) })
                 waitForHomeNode { it.contentDescription?.toString() in setOf(Label.COLLAPSE.zh, Label.COLLAPSE.en) }
                 assertEquals(0, keyboardHeight())
-                SystemClock.sleep(400)
+                waitForEndpoint(expanded = true)
                 tap(waitForHomeNode { it.contentDescription?.toString() in setOf(Label.COLLAPSE.zh, Label.COLLAPSE.en) })
-                SystemClock.sleep(400)
+                waitForEndpoint(expanded = false)
             }
         }
     }
