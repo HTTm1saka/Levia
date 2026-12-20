@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.1.0-beta"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?include_prereleases&label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.1.0-beta.lean"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?include_prereleases&label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Tech Stack">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
@@ -18,10 +18,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-beta.lean-arm64-debug.apk"><b>下载 Android APK</b></a> ·
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-windows-x64.msi"><b>下载 Windows MSI</b></a><br><br>
   <a href="#-为什么选择-levia">核心亮点</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-功能速览">功能速览</a> ·
-  <a href="#-快速获取与本地构建">本地构建</a> ·
+  <a href="#-快速获取与本地构建">下载与构建</a> ·
   <a href="#english">English</a>
 </p>
 
@@ -87,6 +89,20 @@ Levia 会自动识别推文中的 `animated_gif` 媒体实体，下载后**无�
 ---
 
 ## 📦 快速获取与本地构建
+
+### 下载安装包 · v0.1.0-beta.lean 预发布版
+
+| 平台 | 直接下载 | 签名 |
+| --- | --- | --- |
+| Android 12 及以上 · ARM64 | [APK（21.58 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-beta.lean-arm64-debug.apk) | Android 调试签名 |
+| Windows 10 22H2 及以上 · x64 | [MSI（120.10 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-windows-x64.msi) | 未签名 |
+
+安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
+
+[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.1.0-beta.lean)
+
+### 从源码构建
+
 当前开发版需要单独准备原生组件。请先阅读[构建说明](docs/NATIVE_BUILD.md)，再运行下方命令。旧版 Beta 助手仅用于历史版本。
 
 在项目根目录运行 `python scripts/restore-native.py`，校验并恢复本地依赖。
@@ -160,7 +176,15 @@ Levia uses yt-dlp and FFmpeg locally. It copies video streams, prefers separate 
 - **Smart Link & Share-Text Parsing**: Paste full share text (including Bilibili `b23.tv` / `bili2233.cn` short links, X/Twitter posts, YouTube, and other yt-dlp supported sites) or share directly via the Android Share Sheet. Supports per-site quality presets, filename templates, and multi-entry selection.
 - **Polished Native UX**: Android 12+ Material You dynamic color, expandable recent downloads drawer with covers, and foreground transfer notifications; Windows taskbar progress bar, system tray mode, and completion alerts.
 
-### Build Locally (Source Preview Beta)
+### Download v0.1.0-beta.lean (pre-release)
+
+- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-beta.lean-arm64-debug.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
+- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-windows-x64.msi) — unsigned. Windows may display a security warning.
+
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.1.0-beta.lean)
+
+### Build locally
+
 Prepare the [pinned native inputs](docs/NATIVE_BUILD.md) before running the Gradle commands above. Use only authorized media.
 YouTube end-to-end validation and network performance checks remain open. Remove personal data from issue reports.
 
