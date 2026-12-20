@@ -91,3 +91,12 @@ adb shell run-as org.ravenmedia.android.integration cat files/authorized-result
 - Android 端完整自动合并仍未验收：API 31 模拟器在线双流在下载阶段 TLS 失败，未完成合并与保存读回；本地双文件回放未运行；没有 ARM64 真机结果。自动化测试未直接执行 `render(copyPair = true)`。
 - 固定流（含自动合并对）的下载阶段不重新探测档位元数据，`{resolution}` 等依赖流元数据的自定义模板可能回退为 `{download_date}`；默认 `{download_date}` 不受影响。
 - 其余未验证项保持上文所述。
+
+### 发布记录
+
+- 提交 `12310d1e6c28ad4f8a0e65bf2208fa048861a7ce`（29 文件，+1004/−70）已推送至 `origin/main`。
+- 标签 `v0.2.0-beta.douyin-auto-merge` 指向上述提交；采用与 `v0.1.0-beta.lean` 相同的描述式后缀，应用内版本仍为 `0.2.0-beta`（versionCode 14），未改版本号。
+- Release（`draft=false`、`prerelease=false`，沿用上一轮 Beta 发布标记为正式版的口径；标签含 beta，关于页更新检查仍会过滤）：https://github.com/HTTm1saka/Levia/releases/tag/v0.2.0-beta.douyin-auto-merge
+- 资产：`Levia-0.2.0-beta.douyin-auto-merge-arm64-debug.apk`（21,625,948 字节，SHA-256 `46DB3664FEFDD48F0A6709C478964C224F9856D3A2C80233BB49F523563A2FB7`）、`Levia-0.2.0-beta.douyin-auto-merge-windows-x64.msi`（121,758,719 字节，SHA-256 `A6A4A1ACC19BDFFFB216CD79D0AA6A6C18FBF783F5E8D7CEE7F354558E2F6C1E`）、`SHA256SUMS.txt`。
+- 已通过公开下载地址回下载两份安装包并核对大小、SHA-256 与 GitHub API 摘要一致；Release 为当前 Latest。
+- 发布后追加本记录（不移动标签）：`origin/main` 随后包含这条发布记录提交。
