@@ -43,10 +43,10 @@ internal fun appBuildId() = "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_C
 internal fun androidLogVersion() = "${BuildConfig.VERSION_NAME} versionCode=${BuildConfig.VERSION_CODE} " +
     "variant=${BuildConfig.BUILD_TYPE} abi=${if (android.os.Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS.firstOrNull() else Build.SUPPORTED_32_BIT_ABIS.firstOrNull()}"
 
-internal fun taskReport(tasks: List<TaskState>, errorsOnly: Boolean): LogText {
+internal fun taskReport(tasks: List<TaskState>, errorsOnly: Boolean, lookups: List<LookupFailure> = emptyList()): LogText {
     val now = System.currentTimeMillis()
     fun render(addresses: Boolean) = Diagnostics.preview(tasks, Client.ANDROID, errorsOnly, now,
-        Build.VERSION.SDK_INT, addresses, androidLogVersion())
+        Build.VERSION.SDK_INT, addresses, androidLogVersion(), lookups)
     return LogText(render(false), render(true))
 }
 
@@ -185,7 +185,7 @@ internal fun DiagnosticsForm(workspace: Workspace, strings: Strings, preview: (L
         FilterChip(errorsOnly, { errorsOnly = true }, label = { Text(strings[Label.ERRORS]) })
         FilterChip(!errorsOnly, { errorsOnly = false }, label = { Text(strings[Label.ALL_EVENTS]) })
     }
-    TextButton(onClick = { preview(taskReport(workspace.queue.states.value, errorsOnly)) }) {
+    TextButton(onClick = { preview(taskReport(workspace.queue.states.value, errorsOnly, workspace.queue.lookupFailures)) }) {
         Text(strings[Label.EXPORT_LOG] + " · " + strings[Label.REPORT])
     }
     TextButton(onClick = { scope.launch {

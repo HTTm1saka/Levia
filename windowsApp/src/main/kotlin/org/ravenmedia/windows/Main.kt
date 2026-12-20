@@ -46,7 +46,8 @@ fun main() {
         lock.use {
             val pipeline = Pipeline(Files.createDirectories(root.resolve("work")), components(root),
                 WindowsFiles(::destination), DouyinCookies(root.resolve("douyin.dat"), WindowsProtection))
-            TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3, appBuild = displayVersion).use { queue ->
+            TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3, appBuild = displayVersion,
+                lookupLog = LookupLog(root.resolve("lookups.dat"), WindowsProtection)).use { queue ->
                 application(exitProcessOnExit = false) {
                     val image = remember { ImageIO.read(WindowsTasks::class.java.getResource("/raven.png")) }
                     val icon = remember { BitmapPainter(image.toComposeImageBitmap()) }

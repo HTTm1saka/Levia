@@ -59,6 +59,7 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
                     }
                 }
             } else {
+                strings.douyinMerge(media, options)?.let { note -> item { Text(note) } }
                 if (media.website == Website.DOUYIN && media.streams.none { it.watermark == Watermark.CLEAN })
                     item { Text(strings[Label.NO_CLEAN]) }
                 if (media.type.kind == MediaKind.UNKNOWN) item { Text(strings[Label.UNKNOWN]) }

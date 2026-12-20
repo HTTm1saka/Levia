@@ -41,7 +41,7 @@ enum class Label(val en: String, val zh: String) {
     LOG_SAVING("Saving…", "正在保存…"),
     REPORT("Preview recent events", "预览最近记录"), COPY("Copy preview", "复制预览"),
     NO_EVENTS("No matching events", "暂无匹配记录"), CLEAR_LOGS("Clear local events", "清除本地日志"),
-    LOG_POLICY("Up to 64 events per task. Older events are pruned after 14 days on startup. Nothing is uploaded.", "每项任务最多 64 条，启动时清理 14 天前的事件。不会自动上传。"),
+    LOG_POLICY("Up to 64 lookup failures and 64 events per task. Older events are pruned after 14 days on startup. Nothing is uploaded.", "解析失败最多 64 条，每项任务另存最多 64 条，启动时清理 14 天前的事件。不会自动上传。"),
     CHECK("Verify files", "校验文件"), VERIFIED("Files verified", "文件校验通过"),
     SIZE_ONLY("Size matches. No saved checksum.", "文件大小一致，旧记录无校验值。"),
     MISSING("File missing or inaccessible", "文件缺失或无法读取"), CHANGED("File changed", "文件已改变"),
@@ -135,6 +135,16 @@ class Strings(private val chinese: Boolean) {
         FailureCode.INTERRUPTED -> choose("Interrupted", "任务中断")
     }
 
+    fun douyinMerge(media: MediaItem, options: DownloadOptions): String? {
+        if (media.website != Website.DOUYIN) return null
+        val pair = runCatching { media.select(options) }.getOrNull() ?: return null
+        if (pair.size != 2 || pair.first().playbackGroup == null) return null
+        val rate = pair.last().audioBps?.let { (it + 500) / 1000 } ?: return null
+        val quality = pair.first().shortSide?.let { "${it}p" }.orEmpty()
+        return choose("Downloads two versions to combine $quality video and $rate kbps audio without re-encoding.",
+            "将下载两个版本，无损合并 $quality 视频与 $rate kbps 音频。")
+    }
+
     private fun choose(en: String, zh: String) = if (chinese) zh else en
 }
 
@@ -151,7 +161,8 @@ fun TaskState.metrics(): String {
 }
 
 fun MediaStream.display(site: Website?, strings: Strings) = if (site != Website.DOUYIN) description()
-    else (description().substringAfter("  ·  ", "") + "  " + strings[watermark.label]).trim()
+    else listOfNotNull(copy(height = shortSide).description().substringAfter("  ·  ", "").ifBlank { null },
+        audioBps?.let { "${(it + 500) / 1000} kbps" }, strings[watermark.label]).joinToString("  ·  ")
 
 fun MediaStream.description() = listOfNotNull(
     id, extension, height?.let { "${it}p" }, fps?.let { "$it fps" }, videoCodec?.takeUnless { it == "none" },

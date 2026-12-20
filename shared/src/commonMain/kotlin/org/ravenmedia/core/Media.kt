@@ -39,6 +39,9 @@ data class MediaStream(
     val sizeEstimate: Long?,
     val language: String?,
     val watermark: Watermark = Watermark.UNKNOWN,
+    val playbackGroup: String? = null,
+    val audioBps: Int? = null,
+    val audioMillis: Long? = null,
 )
 
 @Serializable

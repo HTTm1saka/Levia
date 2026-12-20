@@ -245,7 +245,11 @@ class Pipeline(
                 result
             } else {
                 stage(task.id, if (format.audioOnly) Stage.CONVERTING else Stage.MERGING, null)
-                processor.render(inputs, result, format, task.options.audio, first)
+                // A pinned two-stream Douyin task is a video + higher-bitrate AAC pair. Validate it
+                // even when the first file lost its audio track, so it fails for reselection instead
+                // of taking the unverified map-from-two-inputs path.
+                processor.render(inputs, result, format, task.options.audio, first,
+                    copyPair = fresh && inputs.size == 2 && task.options.streams.size == 2 && !format.audioOnly)
             }
         }
         val original = if (task.options.gif.keepSource && format == OutputFormat.GIF) {

@@ -22,11 +22,20 @@ def transport(self, request):
     url = request.url
     assert self.params["retries"] == self.params["fragment_retries"] == self.params["extractor_retries"] == 0
     assert not any("sentinel" in arg for arg in sys.argv)
+    if url == "https://www.iesdouyin.com/share/video/321/":
+        assert self.params["http_headers"]["User-Agent"] == "Levia/0.2.0 (Mobile)"
+        import urllib.request
+        raven_engine.start_trace(urllib.request.Request(url + "?token=sentinel"))
+        raven_engine.finish_trace(status=200)
+        return io.BytesIO(b"<html></html>")
     if url == album:
         assert request.headers.get("Cookie") == "sample=sentinel"
         data = ("<script>window._ROUTER_DATA = " + json.dumps({"aweme_id": "123", "images": rows}) + ";</script>").encode()
     else:
         assert not request.headers.get("Cookie")
+        import urllib.request
+        raven_engine.start_trace(urllib.request.Request(url))
+        raven_engine.finish_trace(status=200)
         data = {cdn + "movie": Path(os.environ["TEST_CLIP"]).read_bytes(),
                 cdn + "image?private=sentinel": Path(os.environ["TEST_IMAGE"]).read_bytes(),
                 cdn + "error": b"<html>login page</html>"}[url]
@@ -37,4 +46,10 @@ def transport(self, request):
 
 
 YoutubeDL.urlopen = transport
-sys.exit(raven_engine.main())
+try:
+    sys.exit(raven_engine.main())
+except raven_engine.BlockedConnection as blocked:
+    if blocked.detail:
+        raven_engine.emit("detail", blocked.detail)
+    raven_engine.emit("error", blocked.code)
+    sys.exit(1)

@@ -20,12 +20,15 @@ fun DiagnosticsForm(workspace: Workspace, strings: Strings) {
     var errorsOnly by remember { mutableStateOf(true) }
     var report by remember { mutableStateOf<String?>(null) }
     Text(strings[Label.PRIVACY])
+    val tracing by workspace.queue.detailedLog.collectAsState()
+    Command(strings[Label.LOG_TRACE], tracing) { workspace.queue.detailedLog.value = !tracing }
+    Text(strings[Label.LOG_TRACE_INFO])
     Text(strings[Label.LOG_POLICY])
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Command(strings[Label.ERRORS], errorsOnly) { errorsOnly = true; report = null }
         Command(strings[Label.ALL_EVENTS], !errorsOnly) { errorsOnly = false; report = null }
     }
-    Command(strings[Label.REPORT], false) { report = Diagnostics.preview(workspace.queue.states.value, Client.WINDOWS, errorsOnly, System.currentTimeMillis(), version = displayVersion) }
+    Command(strings[Label.REPORT], false) { report = Diagnostics.preview(workspace.queue.states.value, Client.WINDOWS, errorsOnly, System.currentTimeMillis(), version = displayVersion, lookups = workspace.queue.lookupFailures) }
     report?.let { preview ->
         Text(preview.ifEmpty { strings[Label.NO_EVENTS] })
         if (preview.isNotEmpty()) {

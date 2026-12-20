@@ -15,6 +15,7 @@ class AuthorizedSmoke {
     @Test fun animatedX() = sampleTest(Website.X)
     @Test fun biliVideo() = sampleTest(Website.BILIBILI)
     @Test fun youtubeVideo() = sampleTest(Website.YOUTUBE)
+    @Test fun douyinVideo() = sampleTest(Website.DOUYIN, true)
     @Test fun biliPreview() = sampleTest(Website.BILIBILI, true)
 
     private fun sampleTest(site: Website, preview: Boolean = false) = runBlocking {
@@ -34,7 +35,38 @@ class AuthorizedSmoke {
             else policy(query)
         }
         try {
-            val pipeline = Pipeline(work, tools, AndroidFiles(context.contentResolver))
+            // Offline replay uses two explicitly supplied MP4s and the production parser and muxer.
+            val replay = site == Website.DOUYIN && InstrumentationRegistry.getArguments().getString("replayPair") == "true"
+            val engine = if (replay) {
+                val script = work.resolve("replay.py")
+                val transport = """
+                    import io, sys, json, urllib.request
+                    from pathlib import Path
+                    sys.path.insert(0, sys.argv[1])
+                    from yt_dlp import YoutubeDL
+                    def replay(self, req):
+                        if req.url == "https://www.iesdouyin.com/share/video/123/":
+                            url = "https://aweme.snssdk.com/aweme/v1/playwm/?video_id=sample_video&ratio=720p&line=0"
+                            video = {"play_addr":{"uri":"sample_video","url_list":[url]}}
+                            data = ("<script>window._ROUTER_DATA=" + json.dumps({"aweme_id":"123","video":video}) + "</script>").encode()
+                        else:
+                            assert req.url.startswith("https://aweme.snssdk.com/aweme/v1/play/?")
+                            name = "high.mp4" if "ratio=1080p" in req.url else "low.mp4"
+                            data = (Path(__file__).parent / name).read_bytes()
+                        start_trace(urllib.request.Request(req.url))
+                        finish_trace(status=200)
+                        response = io.BytesIO(data)
+                        response.headers = {"Content-Length":str(len(data))}
+                        response.status = 200
+                        return response
+                    YoutubeDL.urlopen = replay
+                """.trimIndent()
+                for (file in listOf("high.mp4", "low.mp4"))
+                    Files.move(context.filesDir.resolve(file).toPath(), work.resolve(file))
+                Files.write(script, (transport + "\n" + tools.bridge.toFile().readText()).toByteArray())
+                tools.copy(bridge = script)
+            } else tools
+            val pipeline = Pipeline(work, engine, AndroidFiles(context.contentResolver))
             val queue = TaskQueue(ProtectedTasks(AndroidTasks(context), AndroidProtection()), pipeline, 1,
                 appBuild = appBuildId())
             queue.use {
@@ -48,7 +80,8 @@ class AuthorizedSmoke {
                     val ready = withTimeout(120_000) { workspace.panel.first { !it.loading } }
                     report.writeText(Diagnostics.requestReport(ready.requests, true))
                     check(ready.item != null && ready.problem == null) { "lookup=${ready.problem}" }
-                    check(decodePoster(ready.poster, 320) != null) { "missing poster" }
+                    if (site == Website.DOUYIN) check(ready.options.webParser)
+                    else check(decodePoster(ready.poster, 320) != null) { "missing poster" }
                     check(queue.states.value.size == before)
                     requests = ready.requests.size
                     check(requests > 0 && ready.requests.none { it.stage == Stage.DOWNLOADING })
@@ -66,7 +99,10 @@ class AuthorizedSmoke {
                 try {
                     report.writeText(taskReport(listOf(state), false).detailed)
                     check(state.stage == Stage.COMPLETED) { "Stage=${state.events.map { it.stage }} error=${state.failure}" }
-                    if (preview) {
+                    if (site == Website.DOUYIN) {
+                        check(state.requests.any { it.stage == Stage.DOWNLOADING && it.status == 200 })
+                        check(state.requests.all { it.address == "-" })
+                    } else if (preview) {
                         check(state.requests.count { it.stage == Stage.RESOLVING } == requests) { "extracted twice" }
                         check(state.requests.any { it.stage == Stage.DOWNLOADING })
                         check(decodePoster(queue.cover(state.spec), 320) != null)
@@ -79,6 +115,13 @@ class AuthorizedSmoke {
                     val probe = Ffmpeg(tools).probe(copy, true)
                     if (site == Website.X) check(probe.container == "gif")
                     check((probe.frames ?: 0) > 1 && (probe.duration ?: 0.0) > 0)
+                    if (site == Website.DOUYIN) {
+                        report.appendText("\nstreams=${state.spec.options.streams.size} video=${probe.width}x${probe.height} audio_bps=${probe.audioBps}")
+                        if (InstrumentationRegistry.getArguments().getString("expectPair") == "true") {
+                            check(state.spec.options.streams.size == 2)
+                            check(probe.width == 1080 && probe.height == 1920 && (probe.audioBps ?: 0) > 120000)
+                        }
+                    }
                     report.appendText("\nverified frames=${probe.frames} duration=${probe.duration} bytes=${output.bytes}")
                     android.util.Log.i("RavenSmoke", "frames=${probe.frames} duration=${probe.duration} bytes=${output.bytes}")
                 } finally {

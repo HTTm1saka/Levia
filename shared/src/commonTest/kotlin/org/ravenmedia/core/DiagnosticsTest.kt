@@ -5,6 +5,25 @@ package org.ravenmedia.core
 import kotlin.test.*
 
 class DiagnosticsTest {
+    @Test fun lookupOnlyReportKeepsBoundedRequestContext() {
+        val request = RequestTrace(1, 0, 1000, 32, "GET", "https://www.douyin.com:443/video/_",
+            "direct", "no", true, 200, "OK", "2026.12.12")
+        val events = (1..70).map {
+            LookupFailure(1000L + it, Website.DOUYIN, FailureCode.TLS, NetworkDetail.TLS_EOF,
+                false, null, listOf(request, request.copy(number = 2)))
+        }
+        val kept = Diagnostics.recentLookups(events, 2000)
+        assertEquals(64, kept.size)
+        assertEquals(64, kept.sumOf { it.requests.size })
+        val plain = Diagnostics.preview(emptyList(), Client.ANDROID, true, 2000, lookups = events)
+        assertContains(plain, "detail=TLS_EOF")
+        assertContains(plain, "http=200")
+        assertFalse("douyin.com" in plain)
+        assertContains(Diagnostics.preview(emptyList(), Client.ANDROID, false, 2000, addresses = true,
+            lookups = events), request.address)
+        assertTrue(Diagnostics.preview(emptyList(), Client.ANDROID, true, 1500000000L, lookups = events).isEmpty())
+    }
+
     @Test fun updatedEvidenceKeepsOneRequestAndTheAttemptBuild() {
         val request = RequestTrace(1, 0, 1000, 300, "GET", "https://api.bilibili.com:443/x/web-interface/nav",
             "proxy", "yes", false, null, "TLS_EOF", "2025.11.12", metrics = mapOf("connect_http" to 200L),

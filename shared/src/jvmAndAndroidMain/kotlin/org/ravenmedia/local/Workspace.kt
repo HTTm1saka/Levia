@@ -179,13 +179,13 @@ class Workspace(
     }
 
     private fun resolve(index: Int?, offset: Int, show: Boolean, debounce: Long = 0,
-                        web: Boolean = false, cookie: Boolean = false, quick: Boolean = false) {
+                        web: Boolean? = null, cookie: Boolean = false, quick: Boolean = false) {
         if (mutable.value.submitting) return
         val source = mutable.value.selection ?: WebLinks.parse(mutable.value.text).singleOrNull()
             ?: return problem(FailureCode.INVALID_LINK)
         cancelPreview()
         val douyin = source.website == Website.DOUYIN
-        val options = presetFor(source.website).snapshot().copy(mediaIndex = index, webParser = web, useCookie = cookie)
+        val options = presetFor(source.website).snapshot().copy(mediaIndex = index, webParser = web ?: douyin, useCookie = cookie)
         mutable.update { it.copy(loading = true, useDefaults = false, offset = offset, selection = source, item = null, poster = null, configuring = show,
             options = options, problem = null, requests = emptyList()) }
         lookup = scope.launch {
@@ -218,7 +218,12 @@ class Workspace(
                 throw canceled
             } catch (error: Exception) {
                 ensureActive()
-                problem((error as? RavenException)?.code ?: FailureCode.UNAVAILABLE)
+                val failure = error as? RavenException
+                val code = failure?.code ?: FailureCode.UNAVAILABLE
+                queue.recordLookup(source.website, code, failure?.detail,
+                    options.webParser || (douyin && mutable.value.selection?.url?.contains("/note/") == true), mutable.value.requests)
+                ensureActive()
+                problem(code)
             }
         }
     }

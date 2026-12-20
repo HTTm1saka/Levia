@@ -52,6 +52,7 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
             add(link.url + "\n" + header)
             add("--douyin")
             if (douyinOptions.webParser) add("--web")
+            if (douyinOptions.streams.isEmpty()) add("--auto-quality")
             if ("{title}" in douyinOptions.nameTemplate) add("--title")
         }
     }
@@ -135,7 +136,7 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
         val command = listOf(
             "-s", "-B", components.bridge.toString(), components.ytDlpArchive.toString(),
             components.ejsArchive?.toString() ?: "-", components.jsRuntime ?: "-", action,
-        ) + arguments.drop(1) + (if (trace != null && action != "version" && "--douyin" !in arguments) listOf("--trace") else emptyList()) +
+        ) + arguments.drop(1) + (if (trace != null && action != "version") listOf("--trace") else emptyList()) +
             settings.tokens(EngineOption.RATE, EngineOption.TIMEOUT, EngineOption.FRAGMENTS)
         var downloading = action == "download"
         val exit = components.processes.execute(components.python, command, directory, if (action in setOf("download", "acquire")) 3_600_000 else 120_000, arguments.firstOrNull(), select) { line ->
@@ -173,7 +174,9 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
             MediaStream(id, row.string("ext")?.takeUnless { it == "bin" || it == "img" }, row.string("vcodec"), row.string("acodec"),
                 row.int("width"), row.int("height"), row.double("fps"),
                 row.long("filesize") ?: row.long("filesize_approx"), row.string("language"),
-                Watermark.entries.find { mark -> mark.name == row.string("watermark") } ?: Watermark.UNKNOWN)
+                Watermark.entries.find { mark -> mark.name == row.string("watermark") } ?: Watermark.UNKNOWN,
+                row.string("dy_group")?.takeIf { website == Website.DOUYIN && it.matches(Regex("[0-9a-f]{24}")) },
+                row.int("dy_audio_bps"), row.long("dy_audio_ms"))
         }
         val children = (get("entries") as? JsonArray).orEmpty().map { it.jsonObject.toMedia(website) }
         val type = when {

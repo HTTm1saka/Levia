@@ -15,6 +15,87 @@ from yt_dlp.extractor.twitter import TwitterIE
 
 
 class EngineTests(unittest.TestCase):
+    def test_douyin_proxy_is_scoped_to_validated_target(self):
+        with patch.object(raven_engine, "ROUTE_PIPE", True), patch.object(
+                raven_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
+            for host in ("v.douyin.com", "www.douyin.com", "www.iesdouyin.com", "a.douyinvod.com"):
+                raven_engine.dy_route("https://" + host + "/")
+                self.assertEqual(raven_engine.proxy_endpoint(host), ("127.0.0.1", 7890))
+                self.assertRaises(raven_engine.BlockedConnection, raven_engine.proxy_endpoint, "other.example.org")
+                raven_engine.remote_url("https://" + host + "/")
+                self.assertRaises(raven_engine.BlockedConnection, raven_engine.proxy_endpoint, host)
+            for url in ("http://www.douyin.com/", "https://www.douyin.com.fake.org/", "https://127.0.0.1/"):
+                self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_route, url)
+
+    def test_douyin_trace_excludes_addresses_and_auth(self):
+        req = urllib.request.Request("https://www.douyin.com/video/123?token=sentinel",
+                                     headers={"Cookie": "sentinel", "Authorization": "sentinel"})
+        with patch.object(raven_engine, "TRACE_VERSION", "2026.12.12"), patch.object(
+                raven_engine, "DY_TRACE", True), patch.object(raven_engine, "emit") as emit:
+            raven_engine.start_trace(req)
+            raven_engine.finish_trace(status=403)
+            row = emit.call_args.args[1]
+            self.assertEqual(row["status"], 403)
+            self.assertEqual(row["address"], "-")
+            self.assertNotIn("sentinel", str(row))
+            self.assertNotIn("has_cookie", row["facts"])
+            self.assertNotIn("has_auth", row["facts"])
+
+    def test_douyin_share_video_and_error_details(self):
+        import io
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        work = "https://www.douyin.com/video/123"
+        args = SimpleNamespace(web=True, title=False)
+        for use_cookie in (True, False):
+            client = Mock(dy_has_cookie=use_cookie)
+            client.urlopen.return_value = io.BytesIO(
+                b'<script>window._ROUTER_DATA = {"loaderData":{"aweme_id":"123","video":'
+                b'{"play_addr":{"uri":"clip","url_list":["https://a.douyinvod.com/clip"]}}}};</script>')
+            with patch.object(raven_engine, "emit"):
+                info = raven_engine.dy_extract(client, work, args)
+            client.urlopen.assert_called_once_with(work if use_cookie else "https://www.iesdouyin.com/share/video/123/")
+            self.assertEqual(info["canonical"], work)
+            self.assertEqual(len(info["formats"]), 1)
+        for html, reason in [("<html></html>", "DY_DATA_MISSING"),
+                             ('<script type="application/json">{}</script>', "DY_WORK_MISSING")]:
+            with self.assertRaises(raven_engine.BlockedConnection) as failed:
+                raven_engine.dy_detail(html, "123")
+            self.assertEqual(failed.exception.detail, reason)
+        with self.assertRaises(raven_engine.BlockedConnection) as failed:
+            raven_engine.dy_work({"video": {}}, work)
+        self.assertEqual(failed.exception.detail, "DY_NO_HTTPS_MEDIA")
+
+    def test_douyin_video_redirect_requires_safe_https(self):
+        source = "https://aweme.snssdk.com/aweme/v1/playwm/"
+        for host in ("v3-default.zjcdn.com", "v5-dy-ov-experiment.zjcdn.com", "v3-dy.douyincdn.com", "a.douyinvod.com"):
+            location = host + "/clip?token=sentinel"
+            self.assertEqual(raven_engine.dy_redirect(source, "http://" + location), "https://" + location)
+            self.assertEqual(raven_engine.dy_redirect(source, "https://" + location), "https://" + location)
+        for url, detail in [("https://v3-default.zjcdn.com.example.org/v", "DY_CDN_HOST_BLOCKED"),
+                            ("https://127.0.0.1/x", "DY_CDN_HOST_BLOCKED"),
+                            ("http://unknown.example.org/v", "DY_HTTPS_REQUIRED"),
+                            ("https://v3-default.zjcdn.com:8443/v", "DY_PORT_BLOCKED")]:
+            with self.assertRaises(raven_engine.BlockedConnection) as failed:
+                raven_engine.dy_redirect(source, url)
+            self.assertEqual(failed.exception.detail, detail)
+        for url in ("http://user@v3-default.zjcdn.com/x", "http://a.douyinvod.com:80/x"):
+            self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_redirect, source, url)
+        self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_redirect,
+                          "https://v.douyin.com/x/", "https://v3-default.zjcdn.com/v")
+
+    def test_douyin_cdn_and_rendition_dimensions(self):
+        cdn = "https://v5-dy-ov-experiment.zjcdn.com/clip"
+        raven_engine.dy_url(cdn)
+        for invalid in (cdn.replace("https:", "http:"), cdn.replace("v5-dy-", "other-"),
+                        cdn.replace(".com/", ".com.example.org/")):
+            self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_url, invalid)
+        self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_url, cdn, True)
+        video = {"width": 1080, "height": 1920, "play_addr": {"url_list": [cdn]}}
+        self.assertIsNone(raven_engine.dy_video(video)[0]["height"])
+        video["play_addr"].update(width=720, height=1280)
+        self.assertEqual(raven_engine.dy_video(video)[0]["height"], 1280)
+
     def test_douyin_short_link_and_destination_limits(self):
         canonical = "https://www.douyin.com/note/123"
         self.assertEqual(canonical, raven_engine.dy_canonical("https://www.iesdouyin.com/share/slides/123/?a=b"))
@@ -70,6 +151,132 @@ class EngineTests(unittest.TestCase):
                 with self.assertRaises(raven_engine.BlockedConnection):
                     RedirectHandler.redirect_request(Mock(), request, None, 302, "Found", {}, work)
                 RedirectHandler.redirect_request = original
+
+    def test_douyin_two_hop_delivery(self):
+        from yt_dlp.networking._urllib import ProxyHandler, RedirectHandler
+        from unittest.mock import Mock
+        player = "https://aweme.snssdk.com/aweme/v1/playwm/"
+        key = "/video/tos/cn/bucket/123456789012345678901234/"
+        first = "https://v3-default.zjcdn.com/sig1/expiry" + key
+        last = "https://node.example.net/sig2/expiry" + key
+        with ExitStack() as scope:
+            for obj, name in [(RedirectHandler, "redirect_request"), (ProxyHandler, "proxy_open")]:
+                scope.enter_context(patch.object(obj, name, getattr(obj, name)))
+            scope.enter_context(patch.object(raven_engine, "TRANSFER_MODE", "http"))
+            scope.enter_context(patch.object(raven_engine, "ROUTE_PIPE", True))
+            route = scope.enter_context(patch.object(raven_engine, "system_route", return_value="direct"))
+            raven_engine.configure_engine(True)
+            def redirect(req, url):
+                return RedirectHandler.redirect_request(Mock(), req, None, 302, "Found", {}, url)
+            start = urllib.request.Request(player, headers={"Cookie": "sentinel", "Referer": "sentinel",
+                                                           "Authorization": "sentinel"})
+            middle = redirect(start, first)
+            for invalid in [last.replace("1234", "0000"), last.replace("node.example.net", "127.0.0.1"),
+                            last.replace("node.example.net", "node.local"), last.replace("https:", "http:"),
+                            last.replace("node.example.net", "a@node.example.net"), last.replace(".net/", ".net:8443/")]:
+                self.assertRaises(raven_engine.BlockedConnection, redirect, middle, invalid)
+            self.assertRaises(raven_engine.BlockedConnection, redirect, start, last)
+            self.assertRaises(raven_engine.BlockedConnection, redirect, urllib.request.Request(first), last)
+            final = redirect(middle, last)
+            ProxyHandler.proxy_open(Mock(), final)
+            self.assertEqual(final.full_url, last)
+            self.assertFalse(final.header_items())
+            self.assertFalse(raven_engine.site_host("node.example.net"))
+            route.return_value = "loopback 127.0.0.1 7890"
+            self.assertRaises(raven_engine.BlockedConnection, ProxyHandler.proxy_open, Mock(), final)
+            self.assertRaises(raven_engine.BlockedConnection, redirect, final, first)
+            self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_route, last)
+
+    def test_douyin_blocked_edge_report(self):
+        with patch.object(raven_engine, "TRACE_VERSION", "2026.12.12"), patch.object(
+                raven_engine, "DY_TRACE", True), patch.object(raven_engine, "emit") as emit:
+            raven_engine.start_trace(None, "https://sentinel.example.net/private?signature=sentinel")
+            raven_engine.finish_trace(raven_engine.BlockedConnection(detail="DY_EDGE_MISMATCH"))
+            row = emit.call_args.args[1]
+            self.assertEqual(row["address"], "https://example.net:443/_")
+            self.assertNotIn("sentinel", str(row))
+            self.assertNotIn("private", str(row))
+
+    def test_douyin_public_playback_and_original(self):
+        import io
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        uri = "sample_video_123"
+        original = "https://aweme.snssdk.com/aweme/v1/playwm/?video_id=" + uri + "&ratio=720p&line=0"
+        addr = {"uri": uri, "url_list": [original]}
+        video = {"play_addr": addr}
+        for bad in (original + "&signature=sentinel", original + "&video_id=other",
+                    original.replace(uri, "another_video"), original.replace("snssdk.com", "example.org"),
+                    original.replace("https:", "http:"), original.replace("playwm", "download")):
+            self.assertIsNone(raven_engine.dy_public_playback(addr, bad))
+        self.assertEqual(1, len(raven_engine.dy_video({"play_addr": dict(addr, has_watermark=True)}, True)))
+        self.assertFalse(raven_engine.dy_video(dict(video, is_drm=True), True))
+        self.assertEqual(1, len(raven_engine.dy_video(video)))
+        work = "https://www.douyin.com/video/123"
+        html = ('<script>window._ROUTER_DATA=' + raven_engine.json.dumps({"aweme_id":"123","video":video}) + '</script>').encode()
+        client = Mock(dy_has_cookie=False)
+        args = SimpleNamespace(action="resolve", web=True, title=False)
+        with patch.object(raven_engine, "emit"):
+            probe = io.BytesIO(b"1234ftypisom")
+            probe.status = 206
+            client.urlopen.side_effect = [io.BytesIO(html), probe, TimeoutError()]
+            formats = raven_engine.dy_extract(client, work, args)["formats"]
+            self.assertEqual(["MARKED", "CLEAN"], [row["watermark"] for row in formats])
+            self.assertNotEqual(formats[0]["format_id"], formats[1]["format_id"])
+            self.assertEqual(original, formats[0]["url"])
+            self.assertEqual(original.replace("playwm", "play"), formats[1]["url"])
+            self.assertEqual("bytes=0-65535", client.urlopen.call_args.args[0].headers["Range"])
+            self.assertIn("ratio=1080p", client.urlopen.call_args.args[0].url)
+            self.assertNotIn("snssdk", str(raven_engine.safe_media({"formats":formats}, {})))
+            client.urlopen.side_effect = [io.BytesIO(html), TimeoutError(), TimeoutError()]
+            self.assertEqual(formats[:1], raven_engine.dy_extract(client, work, args)["formats"])
+            args.action = "acquire"
+            client.urlopen.side_effect = [io.BytesIO(html)]
+            refreshed = raven_engine.dy_extract(client, work, args)["formats"]
+            self.assertEqual(formats, refreshed[:2])
+            self.assertEqual(3, len(refreshed))
+            self.assertEqual(3, len({f["format_id"] for f in refreshed}))
+            args.auto_quality = True
+            client.urlopen.side_effect = [io.BytesIO(html), TimeoutError(), TimeoutError()]
+            self.assertEqual(formats[:1], raven_engine.dy_extract(client, work, args)["formats"])
+
+    def test_douyin_audio_rate_from_samples_or_average(self):
+        import struct
+        def box(kind, body):
+            return struct.pack(">I4s", len(body) + 8, kind) + body
+        def track(count, fixed=0, average=0):
+            mdhd = box(b"mdhd", bytes(12) + struct.pack(">II", 44100, 44100))
+            hdlr = box(b"hdlr", bytes(8) + b"soun")
+            rate = box(b"btrt", bytes(8) + struct.pack(">I", average))
+            stsd = box(b"stsd", bytes(8) + box(b"mp4a", bytes(28) + rate))
+            stsz = box(b"stsz", bytes(4) + struct.pack(">IIII", fixed, count, 7000, 9000))
+            table = box(b"minf", box(b"stbl", stsd + stsz))
+            return box(b"moov", box(b"trak", box(b"mdia", mdhd + hdlr + table)))
+        self.assertEqual({"dy_audio_ms": 1000, "dy_audio_bps": 128000}, raven_engine.dy_audio_info(track(2)))
+        self.assertEqual(96000, raven_engine.dy_audio_info(track(12, 1000))["dy_audio_bps"])
+        self.assertEqual(64000, raven_engine.dy_audio_info(track(99999999, average=64000))["dy_audio_bps"])
+        self.assertEqual({}, raven_engine.dy_audio_info(track(2)[:-1]))
+        self.assertEqual({}, raven_engine.dy_audio_info(track(2).replace(b"mp4a", b"enca")))
+
+    def test_douyin_actual_video_dimensions_and_duplicate_tiers(self):
+        def box(kind, body):
+            return (len(body) + 8).to_bytes(4, "big") + kind + body
+        sample = box(b"avc1", bytes(24) + (1080).to_bytes(2, "big") + (1920).to_bytes(2, "big"))
+        video = box(b"stsd", bytes(8) + sample)
+        for kind in (b"stbl", b"minf", b"mdia", b"trak"):
+            video = box(kind, video)
+        data = box(b"ftyp", b"isom") + box(b"moov", box(b"trak", bytes(16)) + video)
+        self.assertEqual((1080, 1920), raven_engine.dy_video_size(data))
+        for truncated in (data[:-1], bytes(8), box(b"mdat", video)):
+            self.assertIsNone(raven_engine.dy_video_size(truncated))
+        formats = [dict(url="https://aweme.snssdk.com/aweme/v1/play/?ratio=720p",
+                        public_playback=True, format_id="base")]
+        raven_engine.dy_quality_candidates(formats, dict(width=2160, height=3840))
+        self.assertEqual(len(formats), 4)
+        with patch.object(raven_engine, "dy_probe", side_effect=[((720, 1280), {}), ((1080, 1920), {}),
+                                                                ((1080, 1920), {}), ((None, None), {})]):
+            raven_engine.dy_check_formats(None, formats)
+        self.assertEqual([720, 1080], [f["width"] for f in formats])
 
     def test_douyin_no_transfer_retry(self):
         from unittest.mock import Mock

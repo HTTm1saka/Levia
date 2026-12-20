@@ -27,6 +27,35 @@ class DouyinRulesTest {
         assertFailsWith<RavenException> { item.select(DownloadOptions(mediaId = "456")) }
     }
 
+    @Test fun portraitQualityUsesShortSide() {
+        val hd = MediaStream("lo", "mp4", "h264", "aac", 720, 1280, null, null, null, Watermark.CLEAN)
+        val full = hd.copy(id = "hi", width = 1080, height = 1920)
+        val item = MediaItem("123", null, MediaType(MediaKind.VIDEO), null, listOf(full, hd), website = Website.DOUYIN)
+        assertEquals(full, item.select(DownloadOptions()).single())
+        assertEquals(full, item.select(DownloadOptions(quality = Quality.BALANCED)).single())
+        assertEquals(hd, item.select(DownloadOptions(quality = Quality.COMPACT)).single())
+        assertEquals(hd, item.select(DownloadOptions(streams = listOf("lo"))).single())
+    }
+
+    @Test fun highestCleanPictureAndSoundArePinnedTogether() {
+        val picture = MediaStream("hi", null, null, null, 1080, 1920, null, null, null, Watermark.CLEAN,
+            playbackGroup = "matching", audioBps = 50756, audioMillis = 5687)
+        val sound = picture.copy(id = "lo", width = 720, height = 1280, audioBps = 129134)
+        val item = MediaItem("123", null, MediaType(MediaKind.VIDEO), null, listOf(
+            sound.copy(id = "wrong", playbackGroup = "different", audioBps = 220000),
+            sound.copy(id = "long", audioMillis = 8687, audioBps = 210000),
+            sound.copy(id = "wm", watermark = Watermark.MARKED, audioBps = 260000),
+            sound, picture), website = Website.DOUYIN)
+        val selected = item.select(DownloadOptions())
+        assertEquals(listOf(picture, sound), selected)
+        assertEquals(selected, item.select(DownloadOptions(streams = selected.map { it.id })))
+        assertEquals(listOf(picture), item.select(DownloadOptions(streams = listOf("hi"))))
+        assertEquals(listOf(picture), item.select(DownloadOptions(quality = Quality.BALANCED)))
+        assertEquals(listOf(picture), item.copy(streams = listOf(picture, sound.copy(audioBps = 50000)))
+            .select(DownloadOptions()))
+        assertContains(Strings(true).douyinMerge(item, DownloadOptions())!!, "129 kbps")
+    }
+
     @Test fun imageSignatures() {
         val path = Files.createTempFile("image", ".bin")
         try {

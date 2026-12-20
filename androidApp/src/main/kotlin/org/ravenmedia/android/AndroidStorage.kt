@@ -148,5 +148,5 @@ fun createQueue(context: Context): TaskQueue {
     val pipeline = Pipeline(downloads, engine, AndroidFiles(context.contentResolver, downloads.parent),
         DouyinCookies(downloads.parent.resolve("douyin.dat"), protection))
     return TaskQueue(ProtectedTasks(AndroidTasks(context), protection), pipeline, 2,
-        appBuild = appBuildId())
+        appBuild = appBuildId(), lookupLog = LookupLog(downloads.parent.resolve("lookups.dat"), protection))
 }

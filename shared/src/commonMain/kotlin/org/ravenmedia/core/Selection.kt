@@ -5,6 +5,22 @@ package org.ravenmedia.core
 fun mp4Video(codec: String?): Boolean = codec?.lowercase()?.substringBefore('.') in
     setOf("avc1", "avc3", "h264", "h265", "hevc", "hev1", "hvc1", "av1", "av01", "mpeg4", "mp4v")
 
+internal val MediaStream.shortSide: Int?
+    get() = listOfNotNull(width, height).minOrNull()
+
+private fun MediaStream.samePlayback(other: MediaStream) =
+    playbackGroup != null && playbackGroup == other.playbackGroup && id != other.id &&
+        watermark == Watermark.CLEAN && other.watermark == Watermark.CLEAN
+
+private fun MediaStream.betterSound(streams: List<MediaStream>): MediaStream? {
+    val rate = audioBps ?: return null
+    val length = audioMillis ?: return null
+    return streams.filter {
+        samePlayback(it) && (it.audioBps ?: 0) > rate &&
+            it.audioMillis != null && kotlin.math.abs(it.audioMillis - length) <= 80
+    }.maxByOrNull { it.audioBps ?: 0 }
+}
+
 fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.mediaId != null && options.mediaId != id) throw RavenException(FailureCode.SELECTION)
     if (options.subtitle != null && options.subtitle !in subtitles) throw RavenException(FailureCode.SUBTITLE)
@@ -12,7 +28,7 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.image) return listOf(streams.singleOrNull() ?: throw RavenException(FailureCode.SELECTION))
     val streams = if (website != Website.DOUYIN) this.streams else this.streams.sortedWith(
         compareBy<MediaStream> { options.preferClean && it.watermark == Watermark.CLEAN }
-            .thenBy { it.height }.thenBy { it.width }.thenBy { it.fps })
+            .thenBy { it.shortSide }.thenBy { it.height }.thenBy { it.width }.thenBy { it.fps })
     val output = options.output(this)
     if (output.retired) throw RavenException(FailureCode.REMOVED)
     val manual = options.streams.map { selected ->
@@ -34,8 +50,14 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
         if (output == OutputFormat.SOURCE) return listOf(manual.last())
         throw RavenException(FailureCode.SELECTION)
     }
+    // A pinned pair contains two complete renditions, ordered video first, audio second.
+    if (website == Website.DOUYIN && manual.size == 2 && manual[0].samePlayback(manual[1]))
+        return manual
     val limit = options.quality.maxHeight
-    val videos = streams.filter { it.videoCodec != "none" && (limit == null || (it.height ?: Int.MAX_VALUE) <= limit) }
+    val videos = streams.filter {
+        val resolution = if (website == Website.DOUYIN) it.shortSide else it.height
+        it.videoCodec != "none" && (limit == null || (resolution ?: Int.MAX_VALUE) <= limit)
+    }
     val best = if (manual.isEmpty()) videos.lastOrNull() else manual.singleOrNull { it.videoCodec != "none" }
     if (best == null) {
         if (manual.isEmpty() && output == OutputFormat.SOURCE && streams.all { it.videoCodec == "none" } && audio.isNotEmpty())
@@ -51,6 +73,10 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     val video = if (output != OutputFormat.MKV && !mp4Video(best.videoCodec)) compatible ?: best else best
     if (output == OutputFormat.MP4 && video.videoCodec != null && !mp4Video(video.videoCodec))
         throw RavenException(FailureCode.INCOMPATIBLE)
+    if (website == Website.DOUYIN && manual.isEmpty() && options.quality == Quality.BEST &&
+        options.preferClean && video.watermark == Watermark.CLEAN) {
+        video.betterSound(streams)?.let { return listOf(video, it) }
+    }
     val track = manualAudio ?: audio.lastOrNull()?.takeIf { video.audioCodec == "none" }
     return listOfNotNull(video, track)
 }

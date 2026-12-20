@@ -29,6 +29,7 @@ class TaskQueue(
     downloads: Int,
     private val clock: TaskClock = DeviceClock(),
     private val appBuild: String? = null,
+    private val lookupLog: LookupLog? = null,
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val slots = Semaphore(downloads)
@@ -40,6 +41,7 @@ class TaskQueue(
     private val inactive = setOf(Stage.PAUSED, Stage.COMPLETED, Stage.CANCELED, Stage.FAILED)
 
     init {
+        lookupLog?.restore(clock.now().instantMillis)
         mutable.value = table.load().map {
             val loaded = taskJson.decodeFromString<TaskState>(it)
             val now = clock.now().instantMillis
@@ -96,8 +98,19 @@ class TaskQueue(
         return task.id
     }
 
+    val lookupFailures get() = lookupLog?.entries.orEmpty()
+
+    internal suspend fun recordLookup(site: Website, error: FailureCode, detail: NetworkDetail?,
+                                      webParser: Boolean, requests: List<RequestTrace>) {
+        val log = lookupLog ?: return
+        val event = LookupFailure(clock.now().instantMillis, site, error, detail, webParser, appBuild,
+            if (detailedLog.value) requests else emptyList())
+        withContext(Dispatchers.IO) { log.record(event) }
+    }
+
     suspend fun clearEvents() = withContext(Dispatchers.IO) {
         synchronized(this@TaskQueue) {
+            lookupLog?.clear()
             for (state in mutable.value) {
                 if (state.events.isNotEmpty() || state.requests.isNotEmpty())
                     update(state.spec.id) { it.copy(events = emptyList(), requests = emptyList()) }

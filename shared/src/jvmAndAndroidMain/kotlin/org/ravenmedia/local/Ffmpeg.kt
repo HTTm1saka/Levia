@@ -15,6 +15,8 @@ import org.ravenmedia.core.*
 data class VideoProbe(
     val container: String, val frames: Long?, val duration: Double?, val width: Int?, val height: Int?,
     val video: String?, val audio: String?, val majorBrand: String?, val tracks: Int,
+    val audioBps: Long? = null, val audioDuration: Double? = null, val audioStart: Double? = null,
+    val videoStart: Double? = null, val videoDuration: Double? = null,
 ) {
     fun target(request: OutputFormat) = when {
         request != OutputFormat.SOURCE -> request
@@ -39,7 +41,7 @@ class Ffmpeg(private val components: LocalComponents) {
         val result = StringBuilder()
         val options = if (countFrames) listOf("-count_frames") else emptyList()
         val code = components.processes.execute(components.ffprobe, listOf("-v", "error", "-protocol_whitelist", "file", "-format_whitelist", containers) +
-            options + listOf("-show_entries", "format=format_name,duration:format_tags=major_brand:stream=codec_type,codec_name,width,height,nb_read_frames:stream_disposition=attached_pic",
+            options + listOf("-show_entries", "format=format_name,duration:format_tags=major_brand:stream=codec_type,codec_name,width,height,nb_read_frames,bit_rate,duration,start_time:stream_disposition=attached_pic",
                 "-of", "json", "-i", input.toString()), input.parent, 300_000) { line ->
             if (result.length < 65_536) result.appendLine(line)
         }
@@ -55,7 +57,9 @@ class Ffmpeg(private val components: LocalComponents) {
         if (stream == null && audio == null) throw RavenException(FailureCode.VERIFICATION)
         return VideoProbe(format.string("format_name") ?: throw RavenException(FailureCode.VERIFICATION),
             stream?.long("nb_read_frames"), format.double("duration"), stream?.int("width"), stream?.int("height"),
-            stream?.string("codec_name"), audio?.string("codec_name"), format["tags"]?.jsonObject?.string("major_brand")?.trim(), tracks.size)
+            stream?.string("codec_name"), audio?.string("codec_name"), format["tags"]?.jsonObject?.string("major_brand")?.trim(), tracks.size,
+            audio?.long("bit_rate"), audio?.double("duration"), audio?.double("start_time"),
+            stream?.double("start_time"), stream?.double("duration"))
     }
 
     suspend fun gif(input: Path, output: Path, options: GifOptions) {
@@ -74,13 +78,22 @@ class Ffmpeg(private val components: LocalComponents) {
     }
 
     suspend fun render(inputs: List<Path>, output: Path, format: OutputFormat, audio: AudioSettings,
-                       knownSource: VideoProbe? = null): Path {
+                       knownSource: VideoProbe? = null, copyPair: Boolean = false): Path {
         val source = knownSource ?: probe(inputs.first())
         val sound = if (inputs.size > 1) probe(inputs.last()) else source
         if ((inputs.size > 1 || format.audioOnly) && sound.audio == null)
             throw RavenException(FailureCode.VERIFICATION)
         if (!format.audioOnly && (source.video == null || (format == OutputFormat.MP4 && !mp4Video(source.video))))
             throw RavenException(FailureCode.INCOMPATIBLE)
+        if (copyPair) {
+            fun aligned(a: Double?, b: Double?) = a != null && b != null && kotlin.math.abs(a - b) <= 0.080
+            if (inputs.size != 2 || format !in setOf(OutputFormat.MP4, OutputFormat.MKV) ||
+                source.audio != "aac" || sound.audio != "aac" ||
+                !aligned(source.videoStart, sound.audioStart) || !aligned(source.videoDuration, sound.audioDuration) ||
+                !aligned(source.audioDuration, sound.audioDuration) || !aligned(source.audioStart, sound.audioStart) ||
+                source.audioBps == null || sound.audioBps == null || sound.audioBps <= source.audioBps)
+                throw RavenException(FailureCode.SELECTION)
+        }
         val codec = when (format) {
             OutputFormat.AAC -> "aac"
             OutputFormat.MP3 -> "mp3"

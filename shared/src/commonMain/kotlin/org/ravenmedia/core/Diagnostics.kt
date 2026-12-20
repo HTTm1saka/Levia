@@ -9,6 +9,9 @@ enum class NetworkDetail {
     PROXY_PAC, PROXY_SELECTION_MISSING, PROXY_TYPE, PROXY_NOT_LOCAL, PROXY_PORT_MISMATCH,
     NO_ACTIVE_NETWORK, VPN_NOT_ACTIVE, NETWORK_ACCESS_DENIED, NETWORK_QUERY_FAILED,
     PROXY_TARGET_NOT_ALLOWED, PROXY_REQUIRES_HTTPS, PROXY_ROUTE_CHANGED, PROXY_INVALID_REPLY,
+    DY_NON_PUBLIC_ADDRESS, DY_CDN_HOST_BLOCKED, DY_PAGE_HOST_BLOCKED, DY_HTTPS_REQUIRED, DY_PORT_BLOCKED, DY_URL_INVALID,
+    DY_EDGE_MISMATCH, DY_EDGE_REDIRECT,
+    DY_DATA_MISSING, DY_WORK_MISSING, DY_NO_HTTPS_MEDIA,
     DNS_FAILURE, CONNECT_TIMEOUT, CONNECTION_REFUSED, CERTIFICATE_INVALID, BILI_REDIRECT_BLOCKED,
     TLS_ERROR, TLS_EOF, TLS_HANDSHAKE_FAILED, TLS_PROTOCOL_VERSION, TLS_PEER_ALERT
 }
@@ -60,7 +63,8 @@ data class RequestTrace(
             "wifi", "cellular", "ethernet", "validated", "metered", "private_dns", "bili_code_negative", "bili_referer")
         private val methods = setOf("GET", "HEAD", "POST", "PUT", "PATCH", "OPTIONS", "DELETE", "OTHER")
         private val routes = setOf("system", "pending", "direct", "proxy")
-        private val reasons = NetworkDetail.entries.map { it.name }.toSet() + setOf(
+        private val reasons = NetworkDetail.entries.map { it.name }.toSet() +
+            FailureCode.entries.map { it.name } + setOf(
             "OK", "HTTP_ERROR", "TIMEOUT", "CONNECTION_RESET", "TRANSPORT_ERROR",
             "PRIVATE_NETWORK", "VPN_ROUTE", "SYSTEM_PROXY", "UNSUPPORTED")
         private val versionPattern = Regex("""[0-9.]{1,32}""")
@@ -68,11 +72,29 @@ data class RequestTrace(
     }
 }
 
+@Serializable
+data class LookupFailure(
+    val timestamp: Long, val site: Website, val error: FailureCode, val detail: NetworkDetail?,
+    val webParser: Boolean, val appBuild: String?, val requests: List<RequestTrace> = emptyList(),
+) {
+    init { require(appBuild == null || appBuild.matches(Regex("[a-zA-Z0-9.+_-]{1,64}"))) }
+}
+
 enum class Client { WINDOWS, ANDROID }
 
 object Diagnostics {
     private const val retentionMillis = 14 * 24 * 60 * 60 * 1000L
     private const val limit = 64
+
+    fun recentLookups(events: List<LookupFailure>, now: Long): List<LookupFailure> {
+        var remaining = limit
+        return events.filter { it.timestamp in (now - retentionMillis)..now }.takeLast(limit)
+            .asReversed().map { event ->
+                val requests = recentRequests(event.requests, now).takeLast(remaining)
+                remaining -= requests.size
+                event.copy(requests = requests)
+            }.asReversed()
+    }
 
     fun recent(events: List<TaskEvent>, now: Long) =
         events.filter { it.timestamp in (now - retentionMillis)..now }.takeLast(limit)
@@ -119,7 +141,9 @@ object Diagnostics {
     }.trimEnd()
 
     fun preview(states: List<TaskState>, client: Client, errorsOnly: Boolean, now: Long, androidApi: Int? = null,
-                addresses: Boolean = false, version: String = "0.1.0"): String {
+                addresses: Boolean = false, version: String = "0.1.0",
+                lookups: List<LookupFailure> = emptyList()): String {
+        val failures = recentLookups(lookups, now).asReversed()
         val rows = states.asSequence().flatMapIndexed { index, task ->
             recent(task.events, now).asReversed().asSequence().filter { !errorsOnly || it.failure != null }
                 .map { Triple(index, it.site ?: task.spec.source.website, it) }
@@ -127,11 +151,22 @@ object Diagnostics {
         val requests = states.flatMapIndexed { i, state ->
             recentRequests(state.requests, now).filter { !errorsOnly || it.reason != "OK" }.map { i to it }
         }.sortedBy { it.second.started }.takeLast(64)
-        if (rows.isEmpty() && requests.isEmpty()) return ""
+        if (rows.isEmpty() && requests.isEmpty() && failures.isEmpty()) return ""
         return buildString {
             val api = if (client == Client.ANDROID && androidApi != null) " API $androidApi" else ""
             appendLine("Levia $version · $client$api · report v4")
             appendLine("preview_ms=$now scope=${if (errorsOnly) "errors" else "all"} addresses=$addresses requests=${requests.size} limit=$limit")
+            if (failures.isNotEmpty()) {
+                appendLine("lookup_failures=${failures.size} lookup_requests=${failures.sumOf { it.requests.size }}")
+                for (failure in failures) {
+                    val parser = if (failure.webParser) "web" else "default"
+                    appendLine("lookup ${failure.site} FAILED RESOLVING error=${failure.error} detail=${failure.detail ?: "-"} " +
+                        "parser=$parser event_ms=${failure.timestamp} app_build=${failure.appBuild ?: "-"}")
+                    // An HTTP 200 can still be a failed parse. Keep the opted-in request context together.
+                    if (failure.requests.isNotEmpty()) appendLine(requestReport(failure.requests, addresses))
+                }
+                appendLine()
+            }
             appendLine("age_s  task  site  attempt  stage  error  at_stage  detail  event_ms  app_build")
             rows.forEach { (index, site, entry) ->
                 appendLine("${(now - entry.timestamp) / 1000}  #${index + 1}  $site  ${entry.attempt}  ${entry.stage}  ${entry.failure ?: "-"}  ${entry.atStage ?: "-"}  ${entry.detail ?: "-"}  ${entry.timestamp}  ${entry.appBuild ?: "-"}")
