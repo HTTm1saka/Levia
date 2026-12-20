@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="artwork/raven.png" width="112" alt="Levia Logo">
+  <img src="artwork/raven.png" width="88" alt="Levia Logo">
 </p>
 
 <h1 align="center">Levia</h1>
 
 <p align="center">
-  <b>全本地媒体下载器，适用于 Android 和 Windows</b><br>
-  <sub>从分享链接保存视频、音频和 X 动图。</sub>
+  <b>把 X（Twitter）上的动图，直接存成会循环播放的 GIF</b><br>
+  <sub>Android 和 Windows 上的视频、音频与动图下载器 · 本地处理 · 无广告 · 零遥测</sub>
 </p>
 
 <p align="center">
@@ -18,51 +18,47 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-beta.lean-arm64-debug.apk"><b>下载 Android APK</b></a> ·
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-windows-x64.msi"><b>下载 Windows MSI</b></a><br><br>
-  <a href="#-为什么选择-levia">核心亮点</a> ·
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-beta.lean-arm64-debug.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.1.0-beta.lean/Levia-0.1.0-windows-x64.msi"><b>下载 Windows MSI · 120.1 MB</b></a><br><br>
+  <a href="#gif">动图示例</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-功能速览">功能速览</a> ·
   <a href="#-快速获取与本地构建">下载与构建</a> ·
   <a href="#english">English</a>
 </p>
 
----
+<p align="center">
+  <sub>Beta Lean 预发布版 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
+</p>
 
-你是否也受够了这些烦恼？
-- 想存一张 **X (Twitter) 里的搞笑动图**，保存下来却发现是个发不出去的 `.mp4` 视频？
-- 复制了 **B 站分享文案**，还得手动删掉一长串标题、括号和短链前后缀才能去下载？
-- 只想保存音频，担心下载整段视频浪费流量？
+<a id="gif"></a>
+<p align="center">
+  <img src="artwork/sunset.gif" width="640" alt="像素风帆船在落日下随波起伏，海面反光不断闪烁">
+  <br><sub>自制示例 · 使用 Levia 的 GIF 编码参数生成 · 4 秒 · 15 帧/秒 · 139 KiB</sub>
+</p>
 
-**Levia 优先下载独立音轨。只有混合流时，任务会等待你确认。**
-所有链接解析、音视频流合并与转码 **100% 在你的设备上本地完成**——零遥测、无广告、无自有云端账号，不上传任何文件，也不在后台偷偷监听剪贴板。仅用于你有权下载和处理的内容。
+## 从一条帖子到一张 GIF
 
-> ⭐ 如果 Levia 刚好解决了你的痛点，欢迎点一个 **Star** 支持项目持续进化！
+X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认在你的设备上生成 **可以直接插进聊天、笔记和文档的 `.gif` 文件**。
 
----
+1. **分享帖子**　Android 上点「分享」选择 Levia，或在电脑上粘贴帖子链接。
+2. **选好尺寸**　想快点发出去，就用默认设置。聊天有文件大小限制时，可以调小宽度或降低帧率。
+3. **保存动图**　Levia 自动生成调色板并设置无限循环。想把原视频也留下，勾选「保留源文件」即可。
 
-## ✨ 为什么选择 Levia？
+普通静音视频仍按视频保存。X 视频和动图按下载任务创建时间命名，同一分钟保存多张会自动编号，文件名里不会塞进整段推文。
 
-### 1. X (Twitter) 动图，直接存成真正的 GIF
-X 上的所谓“GIF”本质上是没有音轨的 MP4 视频，很多工具只能原样存下 MP4。  
-Levia 会自动识别推文中的 `animated_gif` 媒体实体，下载后**无缝转为真正的 `.gif` 动图**，发聊天、贴表情、写文档直接可用；需要时还能勾选「保留源文件」同时留下一份原画质视频。
+## 只下你想要的部分
 
-### 2. 不止一个网站：原生适配 + yt-dlp 多站引擎
-- **B 站分享文案直接粘**：复制带标题、`【】` 和 `b23.tv` / `bili2233.cn` 短链的整段分享文字，Levia 自动洗链提取；支持单视频、番剧、播放列表与合集选集（支持分批勾选下载）。
-- **Android 系统分享直达**：在任意 App 中点击“分享”并选择 Levia，无需手动复制粘贴，打开即自动预解析。
-- **多站点广泛兼容**：针对 **Bilibili**、**X (Twitter)**、**YouTube**（端到端验收测试中）做了专属识别优化，同时依托内置 **yt-dlp** 引擎支持**大量其他主流视频与媒体站点**——粘贴即解析，音视频分离流自动无损合并（MP4 / MKV）。
+| 你想做什么 | Levia 怎么帮你 |
+| --- | --- |
+| **收藏 B 站教程里的几集** | 整段粘贴分享文案，标题和短链一起复制也行。解析后勾选想看的分 P 或合集条目。 |
+| **把访谈带上地铁听** | 选「仅音频」，优先只下载音轨。如果必须下载完整视频才能提取音频，会先问你。 |
+| **保留视频原有画质** | 直接复制选中的视频流，省去重新编码的时间和画质损失。自动模式优先 MP4，必要时用 MKV。 |
+| **单独保存字幕** | 选择一条可用字幕，和视频分开保存。可以直接打开字幕文件查找台词。 |
 
-### 3. 选择下载格式
-视频优先 MP4，必要时自动使用 MKV。手动指定容器时，若没有兼容的同画质流，可以重新选择格式或画质。视频始终复制原始编码。
-音频支持 M4A、MP3、Opus 和 FLAC，可调整编码参数。X 动图支持宽度、帧率及保留源视频。
+常用的选择可以**按站点记住**。比如 B 站最高下到 1080p，另一个常听访谈的网站默认只下音频。
 
-### 4. 为效率与隐私而生的细节体验
-- **分站点独立预设**：例如设定「B 站默认最高 1080p」「其他站点默认仅提音频」，省去每次重复勾选；支持 `{title}`、`{platform}`、`{resolution}`、`{fps}`、`{codec}`、`{download_date}` 等自定义命名模板。
-- **Android 现代原生体验**：Material 3 Expressive 设计，支持 **Material You 系统动态取色**、深浅色模式、最近下载上滑抽屉与封面预览、前台服务通知保活。
-- **Windows 桌面级集成**：Windows 风格界面，支持**任务栏实时进度条**、关闭窗口自动缩小到**系统托盘后台运行**、任务完成系统弹窗提醒。
-- **硬核隐私与安全边界**：仅使用系统网络与系统代理（不内置代理），支持 SHA-256 文件完整性校验、断点检查点恢复、内网/私有地址请求拦截，以及默认脱敏的本地诊断日志（绝不自动上传，14 天自动清理）。
-
----
+链接解析和媒体处理都在本机完成。Levia 不监听剪贴板，也无需注册 Levia 账号。请仅下载和处理你有权使用的内容。
 
 ## 📱 界面预览
 
@@ -71,7 +67,7 @@ Levia 会自动识别推文中的 `animated_gif` 媒体实体，下载后**无�
   <img width="29%" src="artwork/settings.png" alt="动态配色与站点预设">
 </p>
 
-<p align="center"><sub>Android 12 模拟器实拍 · 智能分享文案识别、专业级 GIF 参数调节、动态配色与站点预设</sub></p>
+<p align="center"><sub>Android 界面预览 · 左图为首页与最近下载，右图为设置与站点预设</sub></p>
 
 ---
 
@@ -82,7 +78,7 @@ Levia 会自动识别推文中的 `animated_gif` 媒体实体，下载后**无�
 | **链接识别** | B 站整段分享文案自动提取、`b23.tv`/`bili2233.cn` 短链、X 推文动图/视频、YouTube（测试中）、yt-dlp 通用站点 |
 | **下载策略** | 快速预设（最高画质 / 1080p / 720p / 480p / 仅音频）与详细流选择、合集多 P 勾选、支持并发分片与限速参数 |
 | **视频与动图** | MP4、MKV、GIF |
-| **音频提取** | `MP3`、`FLAC`（无损）、`Opus`、`AAC (M4A)` |
+| **音频提取** | `MP3`、`FLAC`、`Opus`、`AAC (M4A)` |
 | **字幕** | 可选独立文件，默认关闭 |
 | **跨平台特性** | Android 12+ ARM64（分享菜单/动态取色/后台服务/封面抽屉）、Windows 10/11 x64（系统托盘/任务栏进度/完成通知）、中英双语 |
 
@@ -164,17 +160,15 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 
 ## English
 
-<p align="center">
-  <b>A local-first downloader for Android 12+ and Windows x64.</b>
-</p>
+### Save X animations as looping GIFs
 
-Levia uses yt-dlp and FFmpeg locally. It copies video streams, prefers separate audio tracks and asks before downloading mixed media for audio extraction.
+Share an X (Twitter) post to Levia on Android or paste the link on Windows. When X identifies the clip as an animation, Levia creates a looping GIF on your device. Adjust the width and frame rate to fit a chat upload limit, or keep the original MP4 alongside it. [See the sample GIF](#gif).
 
-### Key Highlights
-- **True GIFs from X (Twitter)**: Automatically detects `animated_gif` entities on X and converts them into real, ready-to-share `.gif` files (with an option to keep the original video).
-- Save MP4, MKV, M4A, MP3, Opus or FLAC and optionally download a separate subtitle file.
-- **Smart Link & Share-Text Parsing**: Paste full share text (including Bilibili `b23.tv` / `bili2233.cn` short links, X/Twitter posts, YouTube, and other yt-dlp supported sites) or share directly via the Android Share Sheet. Supports per-site quality presets, filename templates, and multi-entry selection.
-- **Polished Native UX**: Android 12+ Material You dynamic color, expandable recent downloads drawer with covers, and foreground transfer notifications; Windows taskbar progress bar, system tray mode, and completion alerts.
+- **Pick individual episodes.** Paste a full Bilibili share message and select the parts you want.
+- **Save data on audio downloads.** Levia prefers separate audio tracks and asks before fetching a full video to extract audio.
+- **Keep the selected video quality.** Levia copies the video stream into MP4 or MKV without re-encoding it. Save a subtitle track as a separate file if available.
+
+No ads, telemetry or clipboard monitoring. Use only media you have permission to download.
 
 ### Download v0.1.0-beta.lean (pre-release)
 
