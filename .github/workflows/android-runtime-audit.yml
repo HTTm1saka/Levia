@@ -1,0 +1,59 @@
+name: Android ARM64 native source audit
+on:
+  push:
+    branches: [android-runtime-audit]
+    paths: [.github/workflows/android-runtime-audit.yml]
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential binutils dpkg-dev patchelf meson nasm pkg-config autoconf automake libtool gettext perl python3-venv python3-pip lld-18 llvm-18 clang-18 lld autopoint gperf help2man bison flex
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /data/data/com.termux/files/usr
+          sudo chown "$(id -u):$(id -g)" /data /data/data /data/data/com.termux /data/data/com.termux/files
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$ANDROID_HOME"
+            SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n1)"
+            if [ -n "$SDKMANAGER" ]; then
+              yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-37.0' 'build-tools;36.0.0' >/dev/null
+            fi
+          fi
+          docker info
+          df -h .
+      - name: Verify and extract upstream source
+        env:
+          UPSTREAM_COMMIT: ba0ca5e71bdfc5664311aeb0df11a9e70f7c53c2
+          ARCHIVE_SHA256: ef5b78121c670da9bf2bb1e730e759855fc9102dea5d88c19bb4082c03553f21
+        run: |
+          curl --fail --location --retry 3 "https://codeload.github.com/hussain-najeb/youtubedl-android-next/zip/$UPSTREAM_COMMIT" --output upstream.zip
+          printf '%s  upstream.zip\n' "$ARCHIVE_SHA256" | sha256sum --check
+          unzip -q upstream.zip
+          mv "youtubedl-android-next-$UPSTREAM_COMMIT" upstream
+          printf '%s' 'ZGlmZiAtLWdpdCBhL3BhY2thZ2VzL25jdXJzZXMvYnVpbGQuc2ggYi9wYWNrYWdlcy9uY3Vyc2VzL2J1aWxkLnNoCi0tLSBhL3BhY2thZ2VzL25jdXJzZXMvYnVpbGQuc2gKKysrIGIvcGFja2FnZXMvbmN1cnNlcy9idWlsZC5zaApAQCAtMTM1LDYgKzEzNSw2IEBAIHRlcm11eF9zdGVwX3Bvc3RfbWFrZV9pbnN0YWxsKCkgewogCiAJIyBVcHN0cmVhbSBpbnN0cnVjdGlvbnMgZm9yIGJ1aWxkaW5nIGZvb3QncyB0ZXJtaW5mbwogCSMgU2VlOiBodHRwczovL2NvZGViZXJnLm9yZy9kbmtsL2Zvb3Qvc3JjL2JyYW5jaC9tYXN0ZXIvSU5TVEFMTC5tZCN0ZXJtaW5mbwotCXNlZCAncy9AZGVmYXVsdF90ZXJtaW5mb0AvZm9vdC9nJyAiJFRFUk1VWF9QS0dfU1JDRElSL2Zvb3QvZm9vdC5pbmZvIiB8IFwKKwlzZWQgJ3MvQGRlZmF1bHRfdGVybWluZm9AL2Zvb3QvZycgIiRURVJNVVhfUEtHX1NSQ0RJUi9mb290LSR7VEVSTVVYX1BLR19WRVJTSU9OWzRdfS9mb290LmluZm8iIHwgXAogCXRpYyAteCAtZSBmb290LGZvb3QtZGlyZWN0IC1vICIkVEkiIC0KIH0KZGlmZiAtLWdpdCBhL3gxMS1wYWNrYWdlcy9mb290L2J1aWxkLnNoIGIveDExLXBhY2thZ2VzL2Zvb3QvYnVpbGQuc2gKLS0tIGEveDExLXBhY2thZ2VzL2Zvb3QvYnVpbGQuc2gKKysrIGIveDExLXBhY2thZ2VzL2Zvb3QvYnVpbGQuc2gKQEAgLTMsOCArMyw4IEBAIFRFUk1VWF9QS0dfREVTQ1JJUFRJT049IkZhc3QsIGxpZ2h0d2VpZ2h0IGFuZCBtaW5pbWFsaXN0aWMgV2F5bGFuZCB0ZXJtaW5hbCBlbXVsCiBURVJNVVhfUEtHX0xJQ0VOU0U9Ik1JVCIKIFRFUk1VWF9QS0dfTUFJTlRBSU5FUj0iQHRlcm11eCIKIFRFUk1VWF9QS0dfVkVSU0lPTj0iMS4yOC4wIgotVEVSTVVYX1BLR19TUkNVUkw9Imh0dHBzOi8vY29kZWJlcmcub3JnL2Rua2wvZm9vdC9hcmNoaXZlLyR7VEVSTVVYX1BLR19WRVJTSU9OfS50YXIuZ3oiCi1URVJNVVhfUEtHX1NIQTI1Nj00Mjk2YmU0MDJiNTY4NGQwNDk1MzQ1OThlNjlkYjkyYjkxOGY5MmJlYWM5ZGFiNzZiNTg1MjA3MDQ1ZjBiMDM3CitURVJNVVhfUEtHX1NSQ1VSTD0iaHR0cHM6Ly9jb2RlYmVyZy5vcmcvZG5rbC9mb290L3JlbGVhc2VzL2Rvd25sb2FkLyR7VEVSTVVYX1BLR19WRVJTSU9OfS9mb290LSR7VEVSTVVYX1BLR19WRVJTSU9OfS50YXIuZ3oiCitURVJNVVhfUEtHX1NIQTI1Nj1lZTczYzI5MmE0YjQ1NzAwNGIzOGMyZGYxNzhlYWMwMjVhYjBiODQ5ZmRkOWUxMzI1M2MxZjhiNWNmMTEwNzEwCiBURVJNVVhfUEtHX0FVVE9fVVBEQVRFPXRydWUKIFRFUk1VWF9QS0dfREVQRU5EUz0ibGliYW5kcm9pZC1zdXBwb3J0LCBmb250Y29uZmlnLCBmcmVldHlwZSwgbGliZmNmdCwgbGlicGl4bWFuLCBsaWJ3YXlsYW5kLCBsaWJ4a2Jjb21tb24sIHV0Zjhwcm9jIgogVEVSTVVYX1BLR19CVUlMRF9ERVBFTkRTPSJsaWJ0bGxpc3QsIGxpYndheWxhbmQtcHJvdG9jb2xzLCBsaWJ3YXlsYW5kLWNyb3NzLXNjYW5uZXIsIHNjZG9jLCB4ZGctdXRpbHMiCg==' | base64 -d > upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
+      - name: Build ARM64 runtime
+        working-directory: upstream/build-scripts/dl-scripts
+        env:
+          ABIS: arm64-v8a
+          PIP_BREAK_SYSTEM_PACKAGES: '1'
+        run: bash ./build-all.sh
+      - name: Store ARM64 audit artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-arm64-runtime-audit
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            upstream/**/build-provenance.env
+            upstream/natives/src/main/jniLibs/arm64-v8a/
+            upstream/natives/build/outputs/aar/*release*.aar
+            upstream/build-scripts/dl-scripts/patches/termux/0007-foot-use-release-tarball.patch
