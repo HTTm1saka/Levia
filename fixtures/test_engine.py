@@ -10,30 +10,30 @@ from unittest.mock import patch
 root = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(root / "shared/src/main/engine"),
                 str(root / ".raven-dev/python/yt_dlp-2026.12.12-py3-none-any.whl")]
-import raven_engine
+import levia_engine
 from yt_dlp.extractor.twitter import TwitterIE
 
 
 class EngineTests(unittest.TestCase):
     def test_douyin_proxy_is_scoped_to_validated_target(self):
-        with patch.object(raven_engine, "ROUTE_PIPE", True), patch.object(
-                raven_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
+        with patch.object(levia_engine, "ROUTE_PIPE", True), patch.object(
+                levia_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
             for host in ("v.douyin.com", "www.douyin.com", "www.iesdouyin.com", "a.douyinvod.com"):
-                raven_engine.dy_route("https://" + host + "/")
-                self.assertEqual(raven_engine.proxy_endpoint(host), ("127.0.0.1", 7890))
-                self.assertRaises(raven_engine.BlockedConnection, raven_engine.proxy_endpoint, "other.example.org")
-                raven_engine.remote_url("https://" + host + "/")
-                self.assertRaises(raven_engine.BlockedConnection, raven_engine.proxy_endpoint, host)
+                levia_engine.dy_route("https://" + host + "/")
+                self.assertEqual(levia_engine.proxy_endpoint(host), ("127.0.0.1", 7890))
+                self.assertRaises(levia_engine.BlockedConnection, levia_engine.proxy_endpoint, "other.example.org")
+                levia_engine.remote_url("https://" + host + "/")
+                self.assertRaises(levia_engine.BlockedConnection, levia_engine.proxy_endpoint, host)
             for url in ("http://www.douyin.com/", "https://www.douyin.com.fake.org/", "https://127.0.0.1/"):
-                self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_route, url)
+                self.assertRaises(levia_engine.BlockedConnection, levia_engine.dy_route, url)
 
     def test_douyin_trace_excludes_addresses_and_auth(self):
         req = urllib.request.Request("https://www.douyin.com/video/123?token=sentinel",
                                      headers={"Cookie": "sentinel", "Authorization": "sentinel"})
-        with patch.object(raven_engine, "TRACE_VERSION", "2026.12.12"), patch.object(
-                raven_engine, "DY_TRACE", True), patch.object(raven_engine, "emit") as emit:
-            raven_engine.start_trace(req)
-            raven_engine.finish_trace(status=403)
+        with patch.object(levia_engine, "TRACE_VERSION", "2026.12.12"), patch.object(
+                levia_engine, "DY_TRACE", True), patch.object(levia_engine, "emit") as emit:
+            levia_engine.start_trace(req)
+            levia_engine.finish_trace(status=403)
             row = emit.call_args.args[1]
             self.assertEqual(row["status"], 403)
             self.assertEqual(row["address"], "-")
@@ -52,58 +52,58 @@ class EngineTests(unittest.TestCase):
             client.urlopen.return_value = io.BytesIO(
                 b'<script>window._ROUTER_DATA = {"loaderData":{"aweme_id":"123","video":'
                 b'{"play_addr":{"uri":"clip","url_list":["https://a.douyinvod.com/clip"]}}}};</script>')
-            with patch.object(raven_engine, "emit"):
-                info = raven_engine.dy_extract(client, work, args)
+            with patch.object(levia_engine, "emit"):
+                info = levia_engine.dy_extract(client, work, args)
             client.urlopen.assert_called_once_with(work if use_cookie else "https://www.iesdouyin.com/share/video/123/")
             self.assertEqual(info["canonical"], work)
             self.assertEqual(len(info["formats"]), 1)
         for html, reason in [("<html></html>", "DY_DATA_MISSING"),
                              ('<script type="application/json">{}</script>', "DY_WORK_MISSING")]:
-            with self.assertRaises(raven_engine.BlockedConnection) as failed:
-                raven_engine.dy_detail(html, "123")
+            with self.assertRaises(levia_engine.BlockedConnection) as failed:
+                levia_engine.dy_detail(html, "123")
             self.assertEqual(failed.exception.detail, reason)
-        with self.assertRaises(raven_engine.BlockedConnection) as failed:
-            raven_engine.dy_work({"video": {}}, work)
+        with self.assertRaises(levia_engine.BlockedConnection) as failed:
+            levia_engine.dy_work({"video": {}}, work)
         self.assertEqual(failed.exception.detail, "DY_NO_HTTPS_MEDIA")
 
     def test_douyin_video_redirect_requires_safe_https(self):
         source = "https://aweme.snssdk.com/aweme/v1/playwm/"
         for host in ("v3-default.zjcdn.com", "v5-dy-ov-experiment.zjcdn.com", "v3-dy.douyincdn.com", "a.douyinvod.com"):
             location = host + "/clip?token=sentinel"
-            self.assertEqual(raven_engine.dy_redirect(source, "http://" + location), "https://" + location)
-            self.assertEqual(raven_engine.dy_redirect(source, "https://" + location), "https://" + location)
+            self.assertEqual(levia_engine.dy_redirect(source, "http://" + location), "https://" + location)
+            self.assertEqual(levia_engine.dy_redirect(source, "https://" + location), "https://" + location)
         for url, detail in [("https://v3-default.zjcdn.com.example.org/v", "DY_CDN_HOST_BLOCKED"),
                             ("https://127.0.0.1/x", "DY_CDN_HOST_BLOCKED"),
                             ("http://unknown.example.org/v", "DY_HTTPS_REQUIRED"),
                             ("https://v3-default.zjcdn.com:8443/v", "DY_PORT_BLOCKED")]:
-            with self.assertRaises(raven_engine.BlockedConnection) as failed:
-                raven_engine.dy_redirect(source, url)
+            with self.assertRaises(levia_engine.BlockedConnection) as failed:
+                levia_engine.dy_redirect(source, url)
             self.assertEqual(failed.exception.detail, detail)
         for url in ("http://user@v3-default.zjcdn.com/x", "http://a.douyinvod.com:80/x"):
-            self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_redirect, source, url)
-        self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_redirect,
+            self.assertRaises(levia_engine.BlockedConnection, levia_engine.dy_redirect, source, url)
+        self.assertRaises(levia_engine.BlockedConnection, levia_engine.dy_redirect,
                           "https://v.douyin.com/x/", "https://v3-default.zjcdn.com/v")
 
     def test_douyin_cdn_and_rendition_dimensions(self):
         cdn = "https://v5-dy-ov-experiment.zjcdn.com/clip"
-        raven_engine.dy_url(cdn)
+        levia_engine.dy_url(cdn)
         for invalid in (cdn.replace("https:", "http:"), cdn.replace("v5-dy-", "other-"),
                         cdn.replace(".com/", ".com.example.org/")):
-            self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_url, invalid)
-        self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_url, cdn, True)
+            self.assertRaises(levia_engine.BlockedConnection, levia_engine.dy_url, invalid)
+        self.assertRaises(levia_engine.BlockedConnection, levia_engine.dy_url, cdn, True)
         video = {"width": 1080, "height": 1920, "play_addr": {"url_list": [cdn]}}
-        self.assertIsNone(raven_engine.dy_video(video)[0]["height"])
+        self.assertIsNone(levia_engine.dy_video(video)[0]["height"])
         video["play_addr"].update(width=720, height=1280)
-        self.assertEqual(raven_engine.dy_video(video)[0]["height"], 1280)
+        self.assertEqual(levia_engine.dy_video(video)[0]["height"], 1280)
 
     def test_douyin_short_link_and_destination_limits(self):
         canonical = "https://www.douyin.com/note/123"
-        self.assertEqual(canonical, raven_engine.dy_canonical("https://www.iesdouyin.com/share/slides/123/?a=b"))
+        self.assertEqual(canonical, levia_engine.dy_canonical("https://www.iesdouyin.com/share/slides/123/?a=b"))
         for bad in ["https://www.douyin.com/user/123", "https://www.douyin.com/live/123",
                     "https://www.douyin.com.example.org/video/123", "http://douyin.com/video/123",
                     "https://127.0.0.1/video/123", "https://u@www.douyin.com/video/123"]:
-            with self.assertRaises(raven_engine.BlockedConnection):
-                raven_engine.dy_canonical(bad)
+            with self.assertRaises(levia_engine.BlockedConnection):
+                levia_engine.dy_canonical(bad)
 
     def test_douyin_encoded_page_keeps_original_positions(self):
         from urllib.parse import quote
@@ -112,18 +112,18 @@ class EngineTests(unittest.TestCase):
         obj = {"aweme_id": "123", "images": [None, {"url_list": [source + "?expires=1"]},
                {"video": {"play_addr": {"url_list": [source], "has_watermark": False}}}]}
         html = '<script id="RENDER_DATA">' + quote(json.dumps({"detail": obj})) + '</script>'
-        with self.assertRaises(raven_engine.BlockedConnection):
-            raven_engine.dy_detail(html, "456")
+        with self.assertRaises(levia_engine.BlockedConnection):
+            levia_engine.dy_detail(html, "456")
         canonical = "https://www.douyin.com/note/123"
-        parsed = raven_engine.dy_work(raven_engine.dy_detail(html, "123"), canonical)
-        entries = raven_engine.safe_media(parsed, {})["entries"]
+        parsed = levia_engine.dy_work(levia_engine.dy_detail(html, "123"), canonical)
+        entries = levia_engine.safe_media(parsed, {})["entries"]
         self.assertEqual([1, 2, 3], [row["position"] for row in entries])
         self.assertFalse(entries[0]["formats"])
         self.assertEqual("CLEAN", entries[2]["formats"][0]["watermark"])
         obj["images"][1]["url_list"] = [source + "?expires=2"]
-        self.assertEqual(entries[1]["id"], raven_engine.dy_work(obj, canonical)["entries"][1]["id"])
+        self.assertEqual(entries[1]["id"], levia_engine.dy_work(obj, canonical)["entries"][1]["id"])
         obj["images"][1]["url_list"] = [source + "-other"]
-        self.assertNotEqual(entries[1]["id"], raven_engine.dy_work(obj, canonical)["entries"][1]["id"])
+        self.assertNotEqual(entries[1]["id"], levia_engine.dy_work(obj, canonical)["entries"][1]["id"])
 
     def test_douyin_anonymous_first_and_cookie_isolation(self):
         from yt_dlp import YoutubeDL
@@ -135,20 +135,20 @@ class EngineTests(unittest.TestCase):
         other = "https://a.douyinpic.com/image"
         with patch.object(YoutubeDL, "urlopen") as send:
             for cookie in ("", "sample=sentinel"):
-                with raven_engine.configure_engine(True, cookie)({"quiet": True}) as client:
+                with levia_engine.configure_engine(True, cookie)({"quiet": True}) as client:
                     client.urlopen(work)
                     self.assertEqual(cookie, send.call_args.args[0].headers.get("Cookie", ""))
                     client.urlopen(Request(other, headers={"Cookie": "sample=sentinel"}))
                     self.assertNotIn("Cookie", send.call_args.args[0].headers)
                     client.urlopen("https://www.douyin.com/other")
                     self.assertNotIn("Cookie", send.call_args.args[0].headers)
-                    with self.assertRaises(raven_engine.BlockedConnection):
+                    with self.assertRaises(levia_engine.BlockedConnection):
                         client.urlopen("https://www.douyin.com.example.org/video/123")
                 request = urllib.request.Request(work, headers={"Cookie": "sample=sentinel"})
-                with self.assertRaises(raven_engine.BlockedConnection):
+                with self.assertRaises(levia_engine.BlockedConnection):
                     RedirectHandler.redirect_request(Mock(), request, None, 302, "Found", {}, "http://127.0.0.1/")
                 request._dy_hops = 5
-                with self.assertRaises(raven_engine.BlockedConnection):
+                with self.assertRaises(levia_engine.BlockedConnection):
                     RedirectHandler.redirect_request(Mock(), request, None, 302, "Found", {}, work)
                 RedirectHandler.redirect_request = original
 
@@ -162,10 +162,10 @@ class EngineTests(unittest.TestCase):
         with ExitStack() as scope:
             for obj, name in [(RedirectHandler, "redirect_request"), (ProxyHandler, "proxy_open")]:
                 scope.enter_context(patch.object(obj, name, getattr(obj, name)))
-            scope.enter_context(patch.object(raven_engine, "TRANSFER_MODE", "http"))
-            scope.enter_context(patch.object(raven_engine, "ROUTE_PIPE", True))
-            route = scope.enter_context(patch.object(raven_engine, "system_route", return_value="direct"))
-            raven_engine.configure_engine(True)
+            scope.enter_context(patch.object(levia_engine, "TRANSFER_MODE", "http"))
+            scope.enter_context(patch.object(levia_engine, "ROUTE_PIPE", True))
+            route = scope.enter_context(patch.object(levia_engine, "system_route", return_value="direct"))
+            levia_engine.configure_engine(True)
             def redirect(req, url):
                 return RedirectHandler.redirect_request(Mock(), req, None, 302, "Found", {}, url)
             start = urllib.request.Request(player, headers={"Cookie": "sentinel", "Referer": "sentinel",
@@ -174,24 +174,24 @@ class EngineTests(unittest.TestCase):
             for invalid in [last.replace("1234", "0000"), last.replace("node.example.net", "127.0.0.1"),
                             last.replace("node.example.net", "node.local"), last.replace("https:", "http:"),
                             last.replace("node.example.net", "a@node.example.net"), last.replace(".net/", ".net:8443/")]:
-                self.assertRaises(raven_engine.BlockedConnection, redirect, middle, invalid)
-            self.assertRaises(raven_engine.BlockedConnection, redirect, start, last)
-            self.assertRaises(raven_engine.BlockedConnection, redirect, urllib.request.Request(first), last)
+                self.assertRaises(levia_engine.BlockedConnection, redirect, middle, invalid)
+            self.assertRaises(levia_engine.BlockedConnection, redirect, start, last)
+            self.assertRaises(levia_engine.BlockedConnection, redirect, urllib.request.Request(first), last)
             final = redirect(middle, last)
             ProxyHandler.proxy_open(Mock(), final)
             self.assertEqual(final.full_url, last)
             self.assertFalse(final.header_items())
-            self.assertFalse(raven_engine.site_host("node.example.net"))
+            self.assertFalse(levia_engine.site_host("node.example.net"))
             route.return_value = "loopback 127.0.0.1 7890"
-            self.assertRaises(raven_engine.BlockedConnection, ProxyHandler.proxy_open, Mock(), final)
-            self.assertRaises(raven_engine.BlockedConnection, redirect, final, first)
-            self.assertRaises(raven_engine.BlockedConnection, raven_engine.dy_route, last)
+            self.assertRaises(levia_engine.BlockedConnection, ProxyHandler.proxy_open, Mock(), final)
+            self.assertRaises(levia_engine.BlockedConnection, redirect, final, first)
+            self.assertRaises(levia_engine.BlockedConnection, levia_engine.dy_route, last)
 
     def test_douyin_blocked_edge_report(self):
-        with patch.object(raven_engine, "TRACE_VERSION", "2026.12.12"), patch.object(
-                raven_engine, "DY_TRACE", True), patch.object(raven_engine, "emit") as emit:
-            raven_engine.start_trace(None, "https://sentinel.example.net/private?signature=sentinel")
-            raven_engine.finish_trace(raven_engine.BlockedConnection(detail="DY_EDGE_MISMATCH"))
+        with patch.object(levia_engine, "TRACE_VERSION", "2026.12.12"), patch.object(
+                levia_engine, "DY_TRACE", True), patch.object(levia_engine, "emit") as emit:
+            levia_engine.start_trace(None, "https://sentinel.example.net/private?signature=sentinel")
+            levia_engine.finish_trace(levia_engine.BlockedConnection(detail="DY_EDGE_MISMATCH"))
             row = emit.call_args.args[1]
             self.assertEqual(row["address"], "https://example.net:443/_")
             self.assertNotIn("sentinel", str(row))
@@ -208,44 +208,44 @@ class EngineTests(unittest.TestCase):
         for bad in (original + "&signature=sentinel", original + "&video_id=other",
                     original.replace(uri, "another_video"), original.replace("snssdk.com", "example.org"),
                     original.replace("https:", "http:"), original.replace("playwm", "download")):
-            self.assertIsNone(raven_engine.dy_public_playback(addr, bad))
-        self.assertEqual(1, len(raven_engine.dy_video({"play_addr": dict(addr, has_watermark=True)}, True)))
-        self.assertFalse(raven_engine.dy_video(dict(video, is_drm=True), True))
-        self.assertEqual(1, len(raven_engine.dy_video(video)))
+            self.assertIsNone(levia_engine.dy_public_playback(addr, bad))
+        self.assertEqual(1, len(levia_engine.dy_video({"play_addr": dict(addr, has_watermark=True)}, True)))
+        self.assertFalse(levia_engine.dy_video(dict(video, is_drm=True), True))
+        self.assertEqual(1, len(levia_engine.dy_video(video)))
         mirror = "https://a.douyinvod.com/video.mp4"
         signed = dict(addr, url_list=[original + "&signature=sentinel"])
-        self.assertEqual(["MARKED"], [v["watermark"] for v in raven_engine.dy_video({"play_addr": signed}, True)])
+        self.assertEqual(["MARKED"], [v["watermark"] for v in levia_engine.dy_video({"play_addr": signed}, True)])
         mirrors = dict(addr, url_list=[mirror, original + "&signature=sentinel", original])
-        variants = raven_engine.dy_video({"play_addr": mirrors}, True)
+        variants = levia_engine.dy_video({"play_addr": mirrors}, True)
         self.assertEqual(["UNKNOWN", "CLEAN"], [v["watermark"] for v in variants])
         self.assertEqual(original.replace("playwm", "play"), variants[1]["url"])
         work = "https://www.douyin.com/video/123"
-        html = ('<script>window._ROUTER_DATA=' + raven_engine.json.dumps({"aweme_id":"123","video":video}) + '</script>').encode()
+        html = ('<script>window._ROUTER_DATA=' + levia_engine.json.dumps({"aweme_id":"123","video":video}) + '</script>').encode()
         client = Mock(dy_has_cookie=False)
         args = SimpleNamespace(action="resolve", web=True, title=False)
-        with patch.object(raven_engine, "emit"):
+        with patch.object(levia_engine, "emit"):
             probe = io.BytesIO(b"1234ftypisom")
             probe.status = 206
             client.urlopen.side_effect = [io.BytesIO(html), probe, TimeoutError()]
-            formats = raven_engine.dy_extract(client, work, args)["formats"]
+            formats = levia_engine.dy_extract(client, work, args)["formats"]
             self.assertEqual(["MARKED", "CLEAN"], [row["watermark"] for row in formats])
             self.assertNotEqual(formats[0]["format_id"], formats[1]["format_id"])
             self.assertEqual(original, formats[0]["url"])
             self.assertEqual(original.replace("playwm", "play"), formats[1]["url"])
             self.assertEqual("bytes=0-65535", client.urlopen.call_args.args[0].headers["Range"])
             self.assertIn("ratio=1080p", client.urlopen.call_args.args[0].url)
-            self.assertNotIn("snssdk", str(raven_engine.safe_media({"formats":formats}, {})))
+            self.assertNotIn("snssdk", str(levia_engine.safe_media({"formats":formats}, {})))
             client.urlopen.side_effect = [io.BytesIO(html), TimeoutError(), TimeoutError()]
-            self.assertEqual(formats[:1], raven_engine.dy_extract(client, work, args)["formats"])
+            self.assertEqual(formats[:1], levia_engine.dy_extract(client, work, args)["formats"])
             args.action = "acquire"
             client.urlopen.side_effect = [io.BytesIO(html)]
-            refreshed = raven_engine.dy_extract(client, work, args)["formats"]
+            refreshed = levia_engine.dy_extract(client, work, args)["formats"]
             self.assertEqual(formats, refreshed[:2])
             self.assertEqual(3, len(refreshed))
             self.assertEqual(3, len({f["format_id"] for f in refreshed}))
             args.auto_quality = True
             client.urlopen.side_effect = [io.BytesIO(html), TimeoutError(), TimeoutError()]
-            self.assertEqual(formats[:1], raven_engine.dy_extract(client, work, args)["formats"])
+            self.assertEqual(formats[:1], levia_engine.dy_extract(client, work, args)["formats"])
 
     def test_douyin_audio_rate_from_samples_or_average(self):
         import struct
@@ -259,11 +259,11 @@ class EngineTests(unittest.TestCase):
             stsz = box(b"stsz", bytes(4) + struct.pack(">IIII", fixed, count, 7000, 9000))
             table = box(b"minf", box(b"stbl", stsd + stsz))
             return box(b"moov", box(b"trak", box(b"mdia", mdhd + hdlr + table)))
-        self.assertEqual({"dy_audio_ms": 1000, "dy_audio_bps": 128000}, raven_engine.dy_audio_info(track(2)))
-        self.assertEqual(96000, raven_engine.dy_audio_info(track(12, 1000))["dy_audio_bps"])
-        self.assertEqual(64000, raven_engine.dy_audio_info(track(99999999, average=64000))["dy_audio_bps"])
-        self.assertEqual({}, raven_engine.dy_audio_info(track(2)[:-1]))
-        self.assertEqual({}, raven_engine.dy_audio_info(track(2).replace(b"mp4a", b"enca")))
+        self.assertEqual({"dy_audio_ms": 1000, "dy_audio_bps": 128000}, levia_engine.dy_audio_info(track(2)))
+        self.assertEqual(96000, levia_engine.dy_audio_info(track(12, 1000))["dy_audio_bps"])
+        self.assertEqual(64000, levia_engine.dy_audio_info(track(99999999, average=64000))["dy_audio_bps"])
+        self.assertEqual({}, levia_engine.dy_audio_info(track(2)[:-1]))
+        self.assertEqual({}, levia_engine.dy_audio_info(track(2).replace(b"mp4a", b"enca")))
 
     def test_douyin_actual_video_dimensions_and_duplicate_tiers(self):
         def box(kind, body):
@@ -273,16 +273,16 @@ class EngineTests(unittest.TestCase):
         for kind in (b"stbl", b"minf", b"mdia", b"trak"):
             video = box(kind, video)
         data = box(b"ftyp", b"isom") + box(b"moov", box(b"trak", bytes(16)) + video)
-        self.assertEqual((1080, 1920), raven_engine.dy_video_size(data))
+        self.assertEqual((1080, 1920), levia_engine.dy_video_size(data))
         for truncated in (data[:-1], bytes(8), box(b"mdat", video)):
-            self.assertIsNone(raven_engine.dy_video_size(truncated))
+            self.assertIsNone(levia_engine.dy_video_size(truncated))
         formats = [dict(url="https://aweme.snssdk.com/aweme/v1/play/?ratio=720p",
                         public_playback=True, format_id="base")]
-        raven_engine.dy_quality_candidates(formats, dict(width=2160, height=3840))
+        levia_engine.dy_quality_candidates(formats, dict(width=2160, height=3840))
         self.assertEqual(len(formats), 4)
-        with patch.object(raven_engine, "dy_probe", side_effect=[((720, 1280), {}), ((1080, 1920), {}),
+        with patch.object(levia_engine, "dy_probe", side_effect=[((720, 1280), {}), ((1080, 1920), {}),
                                                                 ((1080, 1920), {}), ((None, None), {})]):
-            raven_engine.dy_check_formats(None, formats)
+            levia_engine.dy_check_formats(None, formats)
         self.assertEqual([720, 1080], [f["width"] for f in formats])
 
     def test_douyin_no_transfer_retry(self):
@@ -290,7 +290,7 @@ class EngineTests(unittest.TestCase):
         client = Mock()
         client.urlopen.side_effect = TimeoutError
         with self.assertRaises(TimeoutError):
-            raven_engine.dy_transfer(client, {"url": "https://a.douyinpic.com/test"}, None)
+            levia_engine.dy_transfer(client, {"url": "https://a.douyinpic.com/test"}, None)
         self.assertEqual(1, client.urlopen.call_count)
 
     def test_subtitle_selection_and_validation(self):
@@ -299,50 +299,50 @@ class EngineTests(unittest.TestCase):
         from unittest.mock import Mock
         info = {"subtitles": {"en": [{"ext": "vtt", "data": "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello"}]},
                 "automatic_captions": {"zh-Hans": [{"ext": "srt", "url": "https://example.org/sub?token=secret"}]}}
-        tracks = raven_engine.safe_media(info, {})["subtitles"]
+        tracks = levia_engine.safe_media(info, {})["subtitles"]
         self.assertEqual(2, len(tracks))
         self.assertNotIn("secret", str(tracks))
         self.assertTrue(tracks[1]["automatic"])
-        self.assertEqual([], raven_engine.safe_media({}, {})["subtitles"])
+        self.assertEqual([], levia_engine.safe_media({}, {})["subtitles"])
         with tempfile.TemporaryDirectory() as work:
             old = os.getcwd()
             try:
                 os.chdir(work)
-                self.assertTrue(raven_engine.save_subtitle(None, info, tracks[0]))
+                self.assertTrue(levia_engine.save_subtitle(None, info, tracks[0]))
                 self.assertTrue(Path("subtitle.vtt").read_bytes().startswith(b"WEBVTT"))
-                with patch.object(raven_engine, "remote_url", wraps=raven_engine.remote_url) as check:
+                with patch.object(levia_engine, "remote_url", wraps=levia_engine.remote_url) as check:
                     from io import BytesIO
                     client = Mock()
                     client.urlopen.return_value = BytesIO(b"1\n00:00:00,000 --> 00:00:01,000\nHello")
-                    self.assertTrue(raven_engine.save_subtitle(client, info, tracks[1]))
+                    self.assertTrue(levia_engine.save_subtitle(client, info, tracks[1]))
                     check.assert_called_once()
                     client.urlopen.return_value = BytesIO(b"<html>Access denied</html>")
-                    self.assertFalse(raven_engine.save_subtitle(client, info, tracks[1]))
-                self.assertFalse(raven_engine.save_subtitle(None, info, {"language": "../"}))
+                    self.assertFalse(levia_engine.save_subtitle(client, info, tracks[1]))
+                self.assertFalse(levia_engine.save_subtitle(None, info, {"language": "../"}))
             finally:
                 os.chdir(old)
 
     def test_akamai_requires_exact_bili_stream_even_after_redirect(self):
         from yt_dlp.networking import Request
-        host = raven_engine.BILI_AKAMAI
+        host = levia_engine.BILI_AKAMAI
         url = f"https://{host}/clip?token=private"
-        self.assertEqual(dict(raven_engine.bili_mirrors({"dash": {"video": [{"baseUrl": url}]}})), {url: []})
-        self.assertFalse(raven_engine.bili_cdn(url.replace(host, "other.akamaized.net")))
-        self.assertFalse(raven_engine.bili_cdn(url.replace(host, host + ".invalid")))
-        self.assertFalse(raven_engine.bili_cdn(url.replace("https:", "http:")))
+        self.assertEqual(dict(levia_engine.bili_mirrors({"dash": {"video": [{"baseUrl": url}]}})), {url: []})
+        self.assertFalse(levia_engine.bili_cdn(url.replace(host, "other.akamaized.net")))
+        self.assertFalse(levia_engine.bili_cdn(url.replace(host, host + ".invalid")))
+        self.assertFalse(levia_engine.bili_cdn(url.replace("https:", "http:")))
         def check(request):
-            raven_engine.remote_url(request.url)
-            self.assertTrue(raven_engine.site_host(host))
-            self.assertEqual(raven_engine.proxy_endpoint(host), ("127.0.0.1", 7890))
-            raven_engine.remote_url(request.url + "2")
-            self.assertFalse(raven_engine.site_host(host))
-            self.assertRaises(raven_engine.BlockedConnection, raven_engine.proxy_endpoint, host)
-        with patch.object(raven_engine, "ROUTE_PIPE", True), patch.object(
-                raven_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
-            raven_engine.remote_url(url)
-            self.assertRaises(raven_engine.BlockedConnection, raven_engine.proxy_endpoint, host)
-            raven_engine.bili_open(Request(url), [], check)
-            self.assertFalse(raven_engine.site_host(host))
+            levia_engine.remote_url(request.url)
+            self.assertTrue(levia_engine.site_host(host))
+            self.assertEqual(levia_engine.proxy_endpoint(host), ("127.0.0.1", 7890))
+            levia_engine.remote_url(request.url + "2")
+            self.assertFalse(levia_engine.site_host(host))
+            self.assertRaises(levia_engine.BlockedConnection, levia_engine.proxy_endpoint, host)
+        with patch.object(levia_engine, "ROUTE_PIPE", True), patch.object(
+                levia_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
+            levia_engine.remote_url(url)
+            self.assertRaises(levia_engine.BlockedConnection, levia_engine.proxy_endpoint, host)
+            levia_engine.bili_open(Request(url), [], check)
+            self.assertFalse(levia_engine.site_host(host))
 
     def test_connect_success_followed_by_tls_eof(self):
         import http.client
@@ -367,22 +367,22 @@ class EngineTests(unittest.TestCase):
             server = scope.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), ClosingTunnel))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             scope.callback(server.shutdown)
-            scope.enter_context(patch.object(raven_engine, "TRACE_VERSION", "2025.11.12"))
-            scope.enter_context(patch.object(raven_engine, "emit", lambda kind, row: events.append(json.dumps(row))))
-            scope.enter_context(patch.object(raven_engine.request_context, "last", None, create=True))
+            scope.enter_context(patch.object(levia_engine, "TRACE_VERSION", "2025.11.12"))
+            scope.enter_context(patch.object(levia_engine, "emit", lambda kind, row: events.append(json.dumps(row))))
+            scope.enter_context(patch.object(levia_engine.request_context, "last", None, create=True))
             for obj, key in [(HTTPHandler, "do_open"), (http.client.HTTPConnection, "request"),
                              (http.client.HTTPConnection, "_tunnel"), (ssl.SSLContext, "wrap_socket")]:
                 scope.enter_context(patch.object(obj, key, getattr(obj, key)))
-            raven_engine.install_trace(HTTPHandler)
+            levia_engine.install_trace(HTTPHandler)
             url = "https://api.bilibili.com/x/web-interface/nav?token=secret"
-            raven_engine.remote_url(url)
+            levia_engine.remote_url(url)
             req = urllib.request.Request(url, headers={"Cookie": "secret", "Authorization": "secret"})
-            raven_engine.start_trace(req)
+            levia_engine.start_trace(req)
             req.set_proxy("%s:%d" % server.server_address, "http")
             with self.assertRaises(urllib.error.URLError):
                 HTTPHandler(context=ssl.create_default_context()).https_open(
                     self.with_timeout(req))
-            raven_engine.annotate("html_no_playinfo")
+            levia_engine.annotate("html_no_playinfo")
             row = json.loads(events[-1])
             self.assertEqual(row["metrics"]["connect_http"], 200)
             self.assertIn("tls_ms", row["metrics"])
@@ -406,7 +406,7 @@ class EngineTests(unittest.TestCase):
                              (ssl.SSLCertVerificationError(1, "private"), "CERTIFICATE_INVALID")):
             wrapped = urllib.error.URLError(failure)
             error = DownloadError("private", (type(wrapped), wrapped, None))
-            self.assertEqual(raven_engine.trace_reason(error), tag)
+            self.assertEqual(levia_engine.trace_reason(error), tag)
 
     def test_bili_page_fallback_with_bundled_extractor(self):
         import io
@@ -439,8 +439,8 @@ class EngineTests(unittest.TestCase):
         with ExitStack() as scope:
             for key in ("_download_webpage_handle", "_download_json", "_download_playinfo"):
                 scope.enter_context(patch.object(BiliBiliIE, key, getattr(BiliBiliIE, key)))
-            raven_engine.install_bili_page_fallback()
-            dl = scope.enter_context(YoutubeDL({"quiet": True, "logger": raven_engine.EngineLog()}))
+            levia_engine.install_bili_page_fallback()
+            dl = scope.enter_context(YoutubeDL({"quiet": True, "logger": levia_engine.EngineLog()}))
             scope.enter_context(patch.object(dl, "urlopen", send))
             mode = "eof"
             ie = BiliBiliIE(dl)
@@ -457,7 +457,7 @@ class EngineTests(unittest.TestCase):
             calls.clear()
             with self.assertRaises(ExtractorError) as error:
                 ie._real_extract(url)
-            self.assertEqual(raven_engine.trace_reason(error.exception), "TLS_EOF")
+            self.assertEqual(levia_engine.trace_reason(error.exception), "TLS_EOF")
             self.assertEqual(sum(path.endswith("/nav") for path in calls), 2)
 
     def test_page_rejects_wrong_part_and_protected_sources(self):
@@ -465,7 +465,7 @@ class EngineTests(unittest.TestCase):
         stream = {"base_url": "https://a.bilivideo.com/clip"}
         data = {"dash": {"video": [stream]}}
         def check(video_id="BV1", cid=7):
-            return raven_engine.page_playback(state, {"code": 0, "data": data}, video_id, cid)
+            return levia_engine.page_playback(state, {"code": 0, "data": data}, video_id, cid)
         self.assertIs(check(), data)
         self.assertIsNone(check(cid=8))
         self.assertIsNone(check(video_id="BV2"))
@@ -484,8 +484,8 @@ class EngineTests(unittest.TestCase):
                "https://a.bilivideo.com:5000/v", None]
         info = {"dash": {"video": [{"baseUrl": v, "backupUrl": bad + [v, other, other]}],
                          "audio": [{"base_url": a, "backup_url": bad}]}}
-        self.assertEqual(dict(raven_engine.bili_mirrors(info)), {v: [other], a: []})
-        self.assertEqual(dict(raven_engine.bili_mirrors({"durl": [
+        self.assertEqual(dict(levia_engine.bili_mirrors(info)), {v: [other], a: []})
+        self.assertEqual(dict(levia_engine.bili_mirrors({"durl": [
             {"url": v, "backup_url": [other, a, a + "2"]}]})), {v: [other, a]})
 
     def test_bili_blocked_media_port_keeps_same_stream_backups(self):
@@ -496,17 +496,17 @@ class EngineTests(unittest.TestCase):
         bad = ["https://127.0.0.1/x", "https://edge.bilivideo.com:4483/x", "http://backup.bilivideo.com/v"]
         info = {"dash": {"video": [{"baseUrl": primary, "backupUrl": bad + [alt]}],
                          "audio": [{"base_url": primary + "2", "backup_url": bad}]}}
-        mirrors = dict(raven_engine.bili_mirrors(info))
+        mirrors = dict(levia_engine.bili_mirrors(info))
         self.assertEqual(mirrors, {primary: [alt], primary + "2": []})
-        self.assertRaises(raven_engine.BlockedConnection, raven_engine.remote_url, primary)
+        self.assertRaises(levia_engine.BlockedConnection, levia_engine.remote_url, primary)
         events = []
         send = Mock(return_value="ok")
-        with patch.object(raven_engine, "TRACE_VERSION", "2025.11.12"), patch.object(
-                raven_engine, "emit", lambda _, row: events.append(row)):
-            result = raven_engine.bili_open(Request(primary, headers={"Cookie": "secret"}), mirrors[primary], send)
+        with patch.object(levia_engine, "TRACE_VERSION", "2025.11.12"), patch.object(
+                levia_engine, "emit", lambda _, row: events.append(row)):
+            result = levia_engine.bili_open(Request(primary, headers={"Cookie": "secret"}), mirrors[primary], send)
             self.assertEqual(result, "ok")
-            with self.assertRaises(raven_engine.BlockedConnection):
-                raven_engine.bili_open(Request(primary + "2"), [], send)
+            with self.assertRaises(levia_engine.BlockedConnection):
+                levia_engine.bili_open(Request(primary + "2"), [], send)
         send.assert_called_once()
         sent = send.call_args.args[0]
         self.assertEqual(sent.url, alt)
@@ -523,14 +523,14 @@ class EngineTests(unittest.TestCase):
         req = Request("https://first.bilivideo.com/v.m4s")
         alt = "https://second.bilivideo.com/v.m4s"
         wrapped = OSError()
-        wrapped.__cause__ = raven_engine.NonPublicAddress()
+        wrapped.__cause__ = levia_engine.NonPublicAddress()
         send = Mock(side_effect=[wrapped, "ok"])
-        self.assertEqual(raven_engine.bili_open(req, ["https://127.0.0.1/v", alt], send), "ok")
+        self.assertEqual(levia_engine.bili_open(req, ["https://127.0.0.1/v", alt], send), "ok")
         self.assertEqual(send.call_args.args[0].url, alt)
         for reason in ("VPN_ROUTE", "SYSTEM_PROXY", "PRIVATE_NETWORK"):
-            send = Mock(side_effect=raven_engine.BlockedConnection(reason))
-            with self.assertRaises(raven_engine.BlockedConnection):
-                raven_engine.bili_open(req, [alt], send)
+            send = Mock(side_effect=levia_engine.BlockedConnection(reason))
+            with self.assertRaises(levia_engine.BlockedConnection):
+                levia_engine.bili_open(req, [alt], send)
             send.assert_called_once()
 
     def test_bili_567(self):
@@ -545,50 +545,50 @@ class EngineTests(unittest.TestCase):
         def failure(status):
             return HTTPError(Response(io.BytesIO(), url, {}, status=status))
         send = Mock(side_effect=[failure(567), "ok"])
-        self.assertEqual(raven_engine.bili_open(request, [alt], send), "ok")
+        self.assertEqual(levia_engine.bili_open(request, [alt], send), "ok")
         retry = send.call_args.args[0]
         self.assertEqual(retry.url, alt)
         self.assertEqual(dict(retry.headers), {"Referer": "https://www.bilibili.com/", "Range": "bytes=123-"})
         self.assertEqual(request.url, url)
         initial = Request(url + ".m4s?signature=synthetic")
         ranged = Mock(side_effect=[failure(567), "ok"])
-        self.assertEqual(raven_engine.bili_open(initial, [alt], ranged), "ok")
+        self.assertEqual(levia_engine.bili_open(initial, [alt], ranged), "ok")
         self.assertEqual([call.args[0].headers["Range"] for call in ranged.call_args_list],
                          ["bytes=0-", "bytes=0-"])
         self.assertNotIn("Range", initial.headers)
         first_party = "https://cdn.bilivideo.com/audio.m4s?sig=test"
-        third_party = Request("https://" + raven_engine.BILI_AKAMAI + "/audio.m4s", headers={"Cookie": "secret"})
-        chosen = raven_engine.bili_open(third_party, [first_party], lambda req: req)
+        third_party = Request("https://" + levia_engine.BILI_AKAMAI + "/audio.m4s", headers={"Cookie": "secret"})
+        chosen = levia_engine.bili_open(third_party, [first_party], lambda req: req)
         self.assertEqual(chosen.url, first_party)
         self.assertNotIn("Cookie", chosen.headers)
         self.assertEqual(chosen.headers["Range"], "bytes=0-")
         refused = Mock(side_effect=failure(403))
         with self.assertRaises(HTTPError):
-            raven_engine.bili_open(third_party, [first_party], refused)
+            levia_engine.bili_open(third_party, [first_party], refused)
         self.assertEqual(refused.call_count, 1)
         initial.headers["Range"] = "bytes=1024-"
-        raven_engine.bili_open(initial, [], lambda req: self.assertEqual(req.headers["Range"], "bytes=1024-"))
+        levia_engine.bili_open(initial, [], lambda req: self.assertEqual(req.headers["Range"], "bytes=1024-"))
         for status, count in ((403, 1), (429, 1), (567, 2)):
             send = Mock(side_effect=failure(status))
             with self.assertRaises(HTTPError):
-                raven_engine.bili_open(request, [alt], send)
+                levia_engine.bili_open(request, [alt], send)
             self.assertEqual(send.call_count, count)
 
     def test_transfer_policy_and_range_fallback(self):
         from types import SimpleNamespace
         args = SimpleNamespace(limit_rate=None, concurrent_fragments=None, action="acquire")
-        self.assertEqual(raven_engine.transfer_policy(args), 4)
+        self.assertEqual(levia_engine.transfer_policy(args), 4)
         args.concurrent_fragments = 2
-        self.assertEqual(raven_engine.transfer_policy(args), 2)
+        self.assertEqual(levia_engine.transfer_policy(args), 2)
         args.limit_rate = 102400
-        self.assertEqual(raven_engine.transfer_policy(args), 1)
+        self.assertEqual(levia_engine.transfer_policy(args), 1)
         args.limit_rate, args.concurrent_fragments, args.action = None, None, "download"
-        self.assertEqual(raven_engine.transfer_policy(args), 1)
+        self.assertEqual(levia_engine.transfer_policy(args), 1)
         info = dict(url="https://video.twimg.com/owned.mp4", protocol="https", ext="mp4")
         for change in (dict(filesize=1000), dict(protocol="m3u8_native"), dict(is_live=True),
                        dict(url="https://video.twimg.com.evil.example/clip.mp4"), dict(ext="webm")):
-            self.assertFalse(raven_engine.parallel_file(None, dict(info, **change), "unused", 4, 10))
-        self.assertFalse(raven_engine.parallel_file(None, info, "unused", 1, 10))
+            self.assertFalse(levia_engine.parallel_file(None, dict(info, **change), "unused", 4, 10))
+        self.assertFalse(levia_engine.parallel_file(None, info, "unused", 1, 10))
         from unittest.mock import MagicMock
         for status, content_range in ((200, ""), (206, "bytes 0-1/8388608"), (206, "bytes 0-0/8388608")):
             opener = MagicMock()
@@ -597,13 +597,13 @@ class EngineTests(unittest.TestCase):
             probe.headers = {"Content-Range": content_range}
             probe.read.return_value = b"x"
             with patch("subprocess.Popen") as launch:
-                self.assertFalse(raven_engine.parallel_file(opener, info, "unused", 4, 10))
+                self.assertFalse(levia_engine.parallel_file(opener, info, "unused", 4, 10))
                 launch.assert_not_called()
-        raven_engine.TRANSFER_MODE = "extract"
+        levia_engine.TRANSFER_MODE = "extract"
 
     def test_progress_counts_non_overlapping_bytes_only(self):
-        with patch.object(raven_engine, "progress") as report, patch("time.monotonic", side_effect=[0, .05, .20, .5]):
-            meter = raven_engine.TransferMeter(1000)
+        with patch.object(levia_engine, "progress") as report, patch("time.monotonic", side_effect=[0, .05, .20, .5]):
+            meter = levia_engine.TransferMeter(1000)
             meter.record(200, 400)
             meter.record(0, 300)
             meter.record(100, 150)
@@ -647,59 +647,59 @@ class EngineTests(unittest.TestCase):
                 with contextlib.chdir(folder), YoutubeDL(settings) as downloader:
                     item = downloader.process_video_result(source, download=False)
                     with patch.object(sys, "stdin", io.StringIO('["v","a"]\n')), contextlib.redirect_stdout(io.StringIO()):
-                        self.assertEqual(raven_engine.acquire(downloader, item, {}, args), 0)
+                        self.assertEqual(levia_engine.acquire(downloader, item, {}, args), 0)
                     self.assertEqual(requests, ["/v", "/a"])
                     self.assertEqual(Path("stream-0-v/raw.mp4").read_bytes(), bodies["/v"])
                     self.assertEqual(Path("stream-1-a/raw.m4a").read_bytes(), bodies["/a"])
             finally:
                 server.shutdown()
-                raven_engine.TRANSFER_MODE = "extract"
+                levia_engine.TRANSFER_MODE = "extract"
 
     def test_network_policy(self):
         for address in ("127.0.0.1", "10.0.0.1", "::1", "::ffff:192.168.1.1", "169.254.1.1", "198.18.0.1"):
-            self.assertFalse(raven_engine.public_ip(address))
+            self.assertFalse(levia_engine.public_ip(address))
         for url in ("ftp://example.org", "file:///C:/example", "https://user@example.org"):
-            self.assertRaises(raven_engine.BlockedConnection, raven_engine.remote_url, url)
+            self.assertRaises(levia_engine.BlockedConnection, levia_engine.remote_url, url)
 
     def test_tunnel_scope(self):
-        self.assertTrue(raven_engine.site_host("api.x.com"))
+        self.assertTrue(levia_engine.site_host("api.x.com"))
         for host in ("x.com.example.org", "198.18.0.1", "localhost", "notx.com"):
-            self.assertFalse(raven_engine.site_host(host))
-        self.assertFalse(raven_engine.tunnel_route("192.168.0.1"))
-        self.assertFalse(raven_engine.tunnel_route("127.0.0.1"))
+            self.assertFalse(levia_engine.site_host(host))
+        self.assertFalse(levia_engine.tunnel_route("192.168.0.1"))
+        self.assertFalse(levia_engine.tunnel_route("127.0.0.1"))
 
     def test_android_virtual_address_requires_live_route_and_authorized_origin(self):
         fake = "198.18.2.5"
         def lookup(host, port):
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (fake, port))]
         with ExitStack() as scope:
-            scope.enter_context(patch.object(raven_engine, "ROUTE_PIPE", True))
-            provider = scope.enter_context(patch.object(raven_engine, "system_route", return_value="vpn"))
+            scope.enter_context(patch.object(levia_engine, "ROUTE_PIPE", True))
+            provider = scope.enter_context(patch.object(levia_engine, "system_route", return_value="vpn"))
             scope.enter_context(patch.object(urllib.request, "getproxies", return_value={}))
             scope.enter_context(patch.object(socket, "getaddrinfo", lookup))
             scope.enter_context(patch.object(socket.socket, "connect", lambda sock, addr: None))
             scope.enter_context(patch.object(socket.socket, "connect_ex", lambda sock, addr: 0))
-            raven_engine.protect_network()
-            raven_engine.remote_url("https://video.twimg.com/a")
+            levia_engine.protect_network()
+            levia_engine.remote_url("https://video.twimg.com/a")
             self.assertEqual(socket.getaddrinfo("video.twimg.com", 443), lookup("", 443))
             with socket.socket() as sock:
                 sock.connect((fake, 443))
                 provider.return_value = "deny"
-                self.assertRaises(raven_engine.BlockedConnection, sock.connect, (fake, 443))
+                self.assertRaises(levia_engine.BlockedConnection, sock.connect, (fake, 443))
                 provider.return_value = "vpn"
                 for ip in ("127.0.0.1", "192.168.1.3", "169.254.169.254", "198.18.2.4"):
-                    self.assertRaises(raven_engine.BlockedConnection, sock.connect_ex, (ip, 443))
-                self.assertRaises(raven_engine.BlockedConnection, sock.connect, (fake, 80))
+                    self.assertRaises(levia_engine.BlockedConnection, sock.connect_ex, (ip, 443))
+                self.assertRaises(levia_engine.BlockedConnection, sock.connect, (fake, 80))
                 for origin in ("http://video.twimg.com/a", "https://twimg.com.example.org/", "https://198.18.2.5/"):
-                    raven_engine.remote_url(origin)
-                    self.assertRaises(raven_engine.BlockedConnection, socket.getaddrinfo, urllib.parse.urlsplit(origin).hostname, 443)
-                    self.assertRaises(raven_engine.BlockedConnection, sock.connect, (fake, 443))
+                    levia_engine.remote_url(origin)
+                    self.assertRaises(levia_engine.BlockedConnection, socket.getaddrinfo, urllib.parse.urlsplit(origin).hostname, 443)
+                    self.assertRaises(levia_engine.BlockedConnection, sock.connect, (fake, 443))
 
     def test_android_system_proxy_is_not_a_general_loopback_exception(self):
         from yt_dlp.networking._urllib import ProxyHandler, RedirectHandler
         with ExitStack() as scope:
-            scope.enter_context(patch.object(raven_engine, "ROUTE_PIPE", True))
-            provider = scope.enter_context(patch.object(raven_engine, "system_route", return_value="loopback 127.0.0.1 7890"))
+            scope.enter_context(patch.object(levia_engine, "ROUTE_PIPE", True))
+            provider = scope.enter_context(patch.object(levia_engine, "system_route", return_value="loopback 127.0.0.1 7890"))
             scope.enter_context(patch.object(ProxyHandler, "proxy_open", ProxyHandler.proxy_open))
             scope.enter_context(patch.object(RedirectHandler, "redirect_request", RedirectHandler.redirect_request))
             scope.enter_context(patch.object(urllib.request, "getproxies", return_value={}))
@@ -707,11 +707,11 @@ class EngineTests(unittest.TestCase):
             scope.enter_context(patch.object(socket.socket, "connect", lambda sock, addr: None))
             scope.enter_context(patch.object(socket.socket, "connect_ex", lambda sock, addr: 0))
             for module in ("yt_dlp.YoutubeDL", "yt_dlp.downloader.hls", "yt_dlp.downloader.dash"):
-                obj = raven_engine.importlib.import_module(module)
+                obj = levia_engine.importlib.import_module(module)
                 if hasattr(obj, "get_suitable_downloader"):
                     scope.enter_context(patch.object(obj, "get_suitable_downloader", obj.get_suitable_downloader))
-            raven_engine.protect_network()
-            raven_engine.configure_engine()
+            levia_engine.protect_network()
+            levia_engine.configure_engine()
             handler = ProxyHandler({})
             request = urllib.request.Request("https://api.x.com/a")
             handler.proxy_open(request)
@@ -719,43 +719,43 @@ class EngineTests(unittest.TestCase):
             self.assertEqual(request._tunnel_host, "api.x.com")
             with socket.socket() as sock:
                 sock.connect(("127.0.0.1", 7890))
-                self.assertRaises(raven_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7891))
+                self.assertRaises(levia_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7891))
                 provider.return_value = "direct"
-                self.assertRaises(raven_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7890))
+                self.assertRaises(levia_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7890))
                 provider.return_value = "loopback 127.0.0.1 7890"
                 provider.return_value = "loopback 127.42.18.7 7890"
-                self.assertRaises(raven_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7890))
+                self.assertRaises(levia_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7890))
                 request = urllib.request.Request("https://video.twimg.com/sample")
                 handler.proxy_open(request)
                 self.assertEqual(request.host, "127.42.18.7:7890")
                 self.assertEqual(request._tunnel_host, "video.twimg.com")
                 sock.connect(("127.42.18.7", 7890))
-                self.assertRaises(raven_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7890))
+                self.assertRaises(levia_engine.BlockedConnection, sock.connect, ("127.0.0.1", 7890))
                 for url in ("https://127.0.0.1/", "https://api.x.com.example.org/", "http://api.x.com/", "https://x.com:80/"):
-                    self.assertRaises(raven_engine.BlockedConnection, handler.proxy_open, urllib.request.Request(url))
-            raven_engine.remote_url("https://example.org/")
+                    self.assertRaises(levia_engine.BlockedConnection, handler.proxy_open, urllib.request.Request(url))
+            levia_engine.remote_url("https://example.org/")
 
     def test_proxy_reply_requires_literal_ipv4_loopback_and_valid_port(self):
-        with patch.object(raven_engine, "ROUTE_PIPE", True), patch.object(raven_engine, "system_route") as route:
+        with patch.object(levia_engine, "ROUTE_PIPE", True), patch.object(levia_engine, "system_route") as route:
             for reply in ("loopback 7890", "loopback 10.0.0.1 7890", "loopback 127.1 7890",
                           "loopback 127.42.18.7 0", "loopback 127.42.18.7 65536", "loopback localhost 80",
                           "loopback 127.01.2.3 80", "loopback 127.1.2.3 80 extra", "loopback 8.8.8.8 80"):
                 route.return_value = reply
-                with self.assertRaises(raven_engine.BlockedConnection) as failure:
-                    raven_engine.proxy_endpoint("x.com")
+                with self.assertRaises(levia_engine.BlockedConnection) as failure:
+                    levia_engine.proxy_endpoint("x.com")
                 self.assertEqual(failure.exception.detail, "PROXY_INVALID_REPLY")
 
     def test_bili_short_domains_and_redirects(self):
         for domain in ("bili2233.cn", "b23.tv"):
-            self.assertTrue(raven_engine.site_host(domain))
-            self.assertFalse(raven_engine.site_host(domain + ".example.org"))
-            self.assertFalse(raven_engine.site_host("fake." + domain))
+            self.assertTrue(levia_engine.site_host(domain))
+            self.assertFalse(levia_engine.site_host(domain + ".example.org"))
+            self.assertFalse(levia_engine.site_host("fake." + domain))
             source = "https://" + domain + "/AbC123"
             target = "https://www.bilibili.com/video/BVabc/?p=2"
-            self.assertEqual(raven_engine.bili_redirect(source, target.replace("www.", "m.")), target)
+            self.assertEqual(levia_engine.bili_redirect(source, target.replace("www.", "m.")), target)
             for blocked in ("https://bilibili.com.evil.org/video/BV1", "https://space.bilibili.com/123",
                             "https://u:p@www.bilibili.com/video/BV1", "https://127.0.0.1/", "file:///private"):
-                self.assertRaises(raven_engine.BlockedConnection, raven_engine.bili_redirect, source, blocked)
+                self.assertRaises(levia_engine.BlockedConnection, levia_engine.bili_redirect, source, blocked)
 
     def test_trace_redirects_http_failures_and_secrets(self):
         # Test-only transport sends all requests to an owned HTTP listener. No external traffic.
@@ -794,19 +794,19 @@ class EngineTests(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             scope.callback(server.shutdown)
-            scope.enter_context(patch.object(raven_engine, "TRACE_VERSION", "2026.12.12"))
-            scope.enter_context(patch.object(raven_engine, "ROUTE_PIPE", True))
-            scope.enter_context(patch.object(raven_engine, "emit", lambda kind, row: events.append(row)))
-            scope.enter_context(patch.object(raven_engine, "system_route", side_effect=lambda q: "yes" if q == "vpn" else "direct"))
+            scope.enter_context(patch.object(levia_engine, "TRACE_VERSION", "2026.12.12"))
+            scope.enter_context(patch.object(levia_engine, "ROUTE_PIPE", True))
+            scope.enter_context(patch.object(levia_engine, "emit", lambda kind, row: events.append(row)))
+            scope.enter_context(patch.object(levia_engine, "system_route", side_effect=lambda q: "yes" if q == "vpn" else "direct"))
             for obj, key in [(HTTPHandler, "do_open"), (http.client.HTTPConnection, "request"),
-                             (http.client.HTTPConnection, "_tunnel"), (raven_engine.ssl.SSLContext, "wrap_socket"),
+                             (http.client.HTTPConnection, "_tunnel"), (levia_engine.ssl.SSLContext, "wrap_socket"),
                              (ProxyHandler, "proxy_open"), (RedirectHandler, "redirect_request")]:
                 scope.enter_context(patch.object(obj, key, getattr(obj, key)))
             for module in ("yt_dlp.YoutubeDL", "yt_dlp.downloader.hls", "yt_dlp.downloader.dash"):
-                obj = raven_engine.importlib.import_module(module)
+                obj = levia_engine.importlib.import_module(module)
                 if hasattr(obj, "get_suitable_downloader"):
                     scope.enter_context(patch.object(obj, "get_suitable_downloader", obj.get_suitable_downloader))
-            raven_engine.configure_engine()
+            levia_engine.configure_engine()
             opener = urllib.request.build_opener(ProxyHandler({}), RedirectHandler(), LocalHandler())
             first = urllib.request.Request("https://bili2233.cn/AbC?token=secret#secret",
                                            headers={"Authorization": "Bearer secret", "Cookie": "secret"})
@@ -818,21 +818,21 @@ class EngineTests(unittest.TestCase):
             self.assertEqual(events[1]["parent"], events[0]["number"])
             self.assertEqual(events[1]["address"], "https://www.bilibili.com:443/video/_")
             self.assertTrue(all(row["sent"] for row in events))
-            self.assertRaises(raven_engine.BlockedConnection, opener.open, "https://b23.tv/blocked")
+            self.assertRaises(levia_engine.BlockedConnection, opener.open, "https://b23.tv/blocked")
             self.assertEqual(events[-1]["reason"], "BILI_REDIRECT_BLOCKED")
             self.assertEqual(events[-1]["parent"], events[-2]["number"])
             self.assertFalse(events[-1]["sent"])
             self.assertIsNone(events[-1]["status"])
-            with patch.object(raven_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
-                self.assertRaises(raven_engine.BlockedConnection, opener.open, "https://untrusted.example.org/secret")
+            with patch.object(levia_engine, "system_route", return_value="loopback 127.0.0.1 7890"):
+                self.assertRaises(levia_engine.BlockedConnection, opener.open, "https://untrusted.example.org/secret")
             self.assertEqual(events[-1]["reason"], "PROXY_TARGET_NOT_ALLOWED")
             self.assertFalse(events[-1]["sent"])
             self.assertNotIn("secret", str(events))
-            self.assertEqual(raven_engine.trace_reason(urllib.error.URLError(TimeoutError("secret"))), "TIMEOUT")
-            self.assertEqual(raven_engine.safe_address("https://user:secret@example.org/id%0Asecret?x=secret"),
+            self.assertEqual(levia_engine.trace_reason(urllib.error.URLError(TimeoutError("secret"))), "TIMEOUT")
+            self.assertEqual(levia_engine.safe_address("https://user:secret@example.org/id%0Asecret?x=secret"),
                              "https://example.org:443/_")
-            self.assertEqual(raven_engine.safe_address("https://127.0.0.1/"), "-")
-            raven_engine.remote_url("https://example.org/")
+            self.assertEqual(levia_engine.safe_address("https://127.0.0.1/"), "-")
+            levia_engine.remote_url("https://example.org/")
 
     def test_extracts_x_type_by_media_id(self):
         status = {"extended_entities": {"media": [
@@ -841,10 +841,10 @@ class EngineTests(unittest.TestCase):
             {"id_str": "125", "type": "photo"},
         ]}}
         with patch.object(TwitterIE, "_extract_status", return_value=status):
-            evidence = raven_engine.capture_x_media()
+            evidence = levia_engine.capture_x_media()
             TwitterIE()._extract_status("100")
             self.assertEqual(evidence, {"123": "animated_gif", "124": "video"})
-            result = raven_engine.safe_media({"id": "100", "entries": [
+            result = levia_engine.safe_media({"id": "100", "entries": [
                 {"id": "124"}, {"id": "123"}, {"id": "126"}]}, evidence)
             self.assertEqual([item["x_type"] for item in result["entries"]], ["video", "animated_gif", None])
 

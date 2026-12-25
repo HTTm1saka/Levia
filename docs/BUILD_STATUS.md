@@ -1,4 +1,13 @@
-# Raven 内部集成记录
+# Levia 内部集成记录
+
+## 2026-12-25 · Levia 命名整理
+
+- `./.raven-dev/python/python.exe -B fixtures/test_engine.py` 通过 35 项。Gradle 的 `:shared:jvmTest :shared:testAndroidHostTest :windowsApp:test` 分别通过 33、15、12 项。
+- `:windowsApp:createDistributable` 和 `./scripts/Test-Windows.ps1` 通过。Windows 分发目录中的 Levia 能正常启动和退出。
+- `:androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :androidApp:lintDebug` 通过，Lint 有 22 条警告。API 31 x86_64 模拟器使用独立测试包，旧启动入口、两种文本分享入口和 B 站短链提取测试通过。
+- 未在真实用户设备上覆盖安装，未验证旧加密数据的实际回读。保留旧应用 ID、密钥别名、偏好节点及存储路径。
+
+## 历史构建
 
 > 当前范围以 [Levia 轻量化规范](LEVIA_OPTIMIZATION_HANDOFF.md) 和[实施记录](LEAN_RESULTS.md)为准。下文旧版的本地转换、视频重编码、硬件管理、账号、额外附件导出和任意媒体命令规划均已取消。仅保留可选独立字幕和封面预览。
 

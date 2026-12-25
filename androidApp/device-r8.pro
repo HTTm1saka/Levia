@@ -1,15 +1,15 @@
 # Only for the independent instrumentation APK's calls into its target.
 -keep class androidx.tracing.** { *; }
--keep class org.ravenmedia.android.SystemRoute { *; }
--keep class org.ravenmedia.android.NetworkSnapshot { *; }
--keep class org.ravenmedia.android.DiagnosticsFormKt { *; }
--keep class org.ravenmedia.android.LogText { *; }
--keep class org.ravenmedia.android.AndroidTasks { *; }
--keep class org.ravenmedia.android.AndroidStorageKt { *; }
--keep class org.ravenmedia.android.AndroidProtection { *; }
--keep class org.ravenmedia.android.AndroidFiles { *; }
--keep class org.ravenmedia.android.MainActivity { *; }
--keep class org.ravenmedia.core.** { *; }
--keep class org.ravenmedia.local.** { *; }
+-keep class org.leviamedia.android.SystemRoute { *; }
+-keep class org.leviamedia.android.NetworkSnapshot { *; }
+-keep class org.leviamedia.android.DiagnosticsFormKt { *; }
+-keep class org.leviamedia.android.LogText { *; }
+-keep class org.leviamedia.android.AndroidTasks { *; }
+-keep class org.leviamedia.android.AndroidStorageKt { *; }
+-keep class org.leviamedia.android.AndroidProtection { *; }
+-keep class org.leviamedia.android.AndroidFiles { *; }
+-keep class org.leviamedia.android.MainActivity { *; }
+-keep class org.leviamedia.core.** { *; }
+-keep class org.leviamedia.local.** { *; }
 -keep class kotlinx.coroutines.** { *; }
 -keep class kotlin.** { *; }

@@ -25,7 +25,7 @@
 
 ## 代码入口
 
-1. `shared/src/main/engine/raven_engine.py` 处理移动公开分享页、受控 CDN 跳转和无水印播放版。解析每档最多读 64 KiB，按 MP4 视频采样条目判断实际尺寸。音轨通过 `mdhd` 时长和 `stsz` 样本字节计算平均码率，表不完整时尝试 `btrt` 平均值。无法可靠识别的候选不参与音轨替换。只在首次解析或未固定流的自动任务中探测。未绕过验证、签名或权限限制。
+1. `shared/src/main/engine/levia_engine.py` 处理移动公开分享页、受控 CDN 跳转和无水印播放版。解析每档最多读 64 KiB，按 MP4 视频采样条目判断实际尺寸。音轨通过 `mdhd` 时长和 `stsz` 样本字节计算平均码率，表不完整时尝试 `btrt` 平均值。无法可靠识别的候选不参与音轨替换。只在首次解析或未固定流的自动任务中探测。未绕过验证、签名或权限限制。
 2. 共享层 `Media.kt`、`YtDlp.kt`、`Selection.kt` 传递播放分组、音频码率和时长。竖屏按短边计画质。只在同组无水印源间比较，时长差最多 80 ms。`Workspace.kt` 固定视频和音频两个流 ID，重新解析后仍按原顺序下载。相同分辨率但音频码率不同的候选可保留。
 3. `Pipeline.kt`、`Ffmpeg.kt` 用 FFprobe 复查实际起点、时长、AAC 编码和码率。配对成功时映射第一份视频和第二份音频，执行 `-map 0:V:0 -c:v copy -map 1:a:0 -c:a copy`，不重新编码。按原有 MP4/MKV 规则封装并检查输出。时间戳校验不能证明音频内容逐样本一致。
 4. `Strings.kt`、Android `MainActivity.kt`、Windows `Details.kt` 展示合并提示。此前的解析失败持久化和下载诊断参见 `LookupLog.kt`、`Diagnostics.kt`、`docs/SECURITY.md`。不要将 Cookie、真实分享链接、媒体直链和用户样本提交到仓库或 CI。
@@ -35,7 +35,7 @@
 - 离线 Python 测试 35 项通过。共享 JVM、Android 主机与 Windows 抖音测试合计 48 项通过。另用 ARM64 包内 yt-dlp 运行抖音专项 14 项通过，与前述测试有重叠。
 - 电脑端用授权样本确认公开源提供 1080×1920、30 fps、约 51 kbps AAC 和 720×1280、约 129 kbps AAC。两条音轨均约 5.687 秒。引擎按测试脚本指定的两个流 ID 下载成功，与此前两个样本逐字节一致。此前手工无损合并的参考文件是工作区根目录的 `Douyin-1080p-HQ-audio.mp4`，不是本版 App 自动输出的验收文件。
 - Android 12 x86_64 模拟器在线双流测试多次在下载阶段出现 `TLS_EOF` 或 `TLS_ERROR`，有一次第二个来源已收到 HTTP 200 后仍中断。未完成自动合并和保存读回验证。早期单流模拟器通过不能代替此次验收。无 ARM64 真机测试结果。
-- 已为 `androidApp/src/authorizedSmoke/kotlin/org/ravenmedia/android/AuthorizedSmoke.kt` 增加本地双文件回放，测试包编译通过，按用户要求未运行该回放。已关闭本次只读模拟器。测试代码不会打入手机交付包。
+- 已为 `androidApp/src/authorizedSmoke/kotlin/org/leviamedia/android/AuthorizedSmoke.kt` 增加本地双文件回放，测试包编译通过，按用户要求未运行该回放。已关闭本次只读模拟器。测试代码不会打入手机交付包。
 
 ## 复现与后续验收
 
@@ -50,7 +50,7 @@
 先在隔离模拟器安装 integration 和 androidTest 两个 APK。向测试应用私有 `files` 目录写入 `authorized-input`，离线使用合成链接 `https://www.douyin.com/video/123`。将授权的 1080p 低码率音轨文件、720p 高码率音轨文件分别放为 `high.mp4`、`low.mp4`。测试会移动并清理输入，只提供副本。以下命令仅用于该隔离测试包。
 
 ```powershell
-adb shell am instrument -w -e replayPair true -e expectPair true -e class 'org.ravenmedia.android.AuthorizedSmoke#douyinVideo' org.ravenmedia.android.integration.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e replayPair true -e expectPair true -e class 'org.leviamedia.android.AuthorizedSmoke#douyinVideo' org.ravenmedia.android.integration.test/androidx.test.runner.AndroidJUnitRunner
 adb shell run-as org.ravenmedia.android.integration cat files/authorized-result
 ```
 
@@ -73,8 +73,8 @@ adb shell run-as org.ravenmedia.android.integration cat files/authorized-result
 | Windows 10 22H2+ x64 | `Levia-0.2.0-beta.douyin-auto-merge-windows-x64.msi` | 121,758,719 | `A6A4A1ACC19BDFFFB216CD79D0AA6A6C18FBF783F5E8D7CEE7F354558E2F6C1E` |
 
 - 本机位于 `build/levia-douyin-beta1/release/`（另有 `SHA256SUMS.txt`）；工作区根目录 `H:\codex\downloader\` 各留一份。
-- APK：包名 `org.ravenmedia.android`，versionCode 14，versionName `0.2.0-beta`，仅 arm64-v8a，minSdk 31；apksigner v2 通过，沿用证书 SHA-256 `11631A4EC874076B45CE08DBD425C5B838FC6A4A2EB64000378D03D2D3CDBE56`；包内 `assets/raven_engine.py` 与源码一致（`90F11AA3…A9EB`）。
-- MSI：ProductVersion 0.2.0、ProductName Levia、UpgradeCode `{1EC6ECA3-8140-3336-95D5-459DF2AC0A10}`（与 0.1.0 一致）、ProductCode `{9352F505-DCDD-371A-A64C-0D655B8BDFD7}`；解包后 `Levia.cfg` 含 `-Dlevia.version=0.2.0-beta`，jar 内 `raven_engine.py` 与源码一致，`Levia.exe` 与可分发目录一致。
+- APK：包名 `org.ravenmedia.android`，versionCode 14，versionName `0.2.0-beta`，仅 arm64-v8a，minSdk 31；apksigner v2 通过，沿用证书 SHA-256 `11631A4EC874076B45CE08DBD425C5B838FC6A4A2EB64000378D03D2D3CDBE56`；包内 `assets/levia_engine.py` 与源码一致（`90F11AA3…A9EB`）。
+- MSI：ProductVersion 0.2.0、ProductName Levia、UpgradeCode `{1EC6ECA3-8140-3336-95D5-459DF2AC0A10}`（与 0.1.0 一致）、ProductCode `{9352F505-DCDD-371A-A64C-0D655B8BDFD7}`；解包后 `Levia.cfg` 含 `-Dlevia.version=0.2.0-beta`，jar 内 `levia_engine.py` 与源码一致，`Levia.exe` 与可分发目录一致。
 - 相比交接快照（APK 21,625,672 字节 / `6B8E…`），APK 增加 276 字节；MSI 为本次新打包产物，较 0.2.0-beta 的 121,730,048 字节增加 28,671 字节。
 
 ### 本次构建验收（全部实际运行）

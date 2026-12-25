@@ -39,8 +39,8 @@ Levia 回归轻量级本地媒体下载器，同时修复 Android 键盘弹出�
 用户截图显示在首页选中链接输入框后，最近下载面板底部至键盘上沿之间出现大块异常空白。
 
 源码审查：
-- androidApp/src/main/kotlin/org/ravenmedia/android/MainActivity.kt 的 MainActivity 使用 enableEdgeToEdge()，App 页面使用 Scaffold(bottomBar = { NavigationBar ... })；其 AnimatedContent 仅使用 Modifier.padding(inset)，未消费 Scaffold 已应用的 Insets。
-- androidApp/src/main/kotlin/org/ravenmedia/android/DownloadHome.kt 的 DownloadHome 使用 BoxWithConstraints(Modifier.fillMaxSize().imePadding())；其底部 RecentSheet 相对可用内容区域对齐。
+- androidApp/src/main/kotlin/org/leviamedia/android/MainActivity.kt 的 MainActivity 使用 enableEdgeToEdge()，App 页面使用 Scaffold(bottomBar = { NavigationBar ... })；其 AnimatedContent 仅使用 Modifier.padding(inset)，未消费 Scaffold 已应用的 Insets。
+- androidApp/src/main/kotlin/org/leviamedia/android/DownloadHome.kt 的 DownloadHome 使用 BoxWithConstraints(Modifier.fillMaxSize().imePadding())；其底部 RecentSheet 相对可用内容区域对齐。
 - AndroidManifest.xml 中 Activity 没有显式声明 adjustResize。
 - 高度可疑根因是 Scaffold 仍预留底部导航栏空间，父子 Insets 应用/消费不一致，又叠加 IME Insets。必须用设备布局和实际 Insets 测量确认，不能仅靠猜测结案。
 
@@ -132,16 +132,16 @@ git -c safe.directory=H:/codex/downloader/Raven-development-spec/Raven-spec stat
 实际技术栈：KMP，Kotlin 2.4.21、Compose 1.12.2、Android Material3 1.5.0、AGP 9.3.1、JDK 17；Android minSdk31、compile/target37、ARM64；Windows 10 22H2+ x64。详见 gradle/libs.versions.toml、各模块 build.gradle.kts 和锁文件。不得默认文档描述已实现。
 
 关键源码位置：
-- androidApp/src/main/kotlin/org/ravenmedia/android/MainActivity.kt：Scaffold、首页导航、转换入口、Configuration、Formats、GifOptionsForm。
+- androidApp/src/main/kotlin/org/leviamedia/android/MainActivity.kt：Scaffold、首页导航、转换入口、Configuration、Formats、GifOptionsForm。
 - 同目录 DownloadHome.kt：imePadding、RecentSheet、面板拖动/展开/收起。
 - 同目录 AndroidStorage.kt：Android 媒体运行库及 MediaStore、SQLite；AndroidProtection.kt 与 TransferService.kt。
-- shared/src/commonMain/kotlin/org/ravenmedia/core/Media.kt：OutputFormat、AvcEncoder、GifOptions、DownloadOptions；Selection.kt：流选择；Presets.kt：站点预设及模板；Tasks.kt：任务与检查点；OutputNames.kt：日期基名、同名编号；EngineSettings.kt：参数白名单。
-- shared/src/jvmAndAndroidMain/kotlin/org/ravenmedia/local/Ffmpeg.kt：真实 FFprobe、GIF、stream copy 合并、媒体重新编码、硬件编码器探测。
+- shared/src/commonMain/kotlin/org/leviamedia/core/Media.kt：OutputFormat、AvcEncoder、GifOptions、DownloadOptions；Selection.kt：流选择；Presets.kt：站点预设及模板；Tasks.kt：任务与检查点；OutputNames.kt：日期基名、同名编号；EngineSettings.kt：参数白名单。
+- shared/src/jvmAndAndroidMain/kotlin/org/leviamedia/local/Ffmpeg.kt：真实 FFprobe、GIF、stream copy 合并、媒体重新编码、硬件编码器探测。
 - 同目录 Pipeline.kt：下载源、输出路径、检查点、发布，当前显式 MP4/MKV 走 convert() 并重新编码；SOURCE 自动分轨合并使用 -c copy；这是重点修正。
 - 同目录 Workspace.kt、Queue.kt、ProtectedData.kt：预览、选项、任务、重试、保存及旧数据。
-- shared/src/main/engine/raven_engine.py：yt-dlp 结构化提取下载、X 类型补充及网络策略；保留分享短链/网络安全/取消和现有一阶段复用机制。
-- windowsApp/src/main/kotlin/org/ravenmedia/windows/Main.kt、Details.kt、WindowsComponents.kt、Storage.kt：转换页、文件拖放、格式/编码器、运行库及 Windows 发布。
-- androidApp/src/androidTest/kotlin/org/ravenmedia/android/DeviceTest.kt、shared/src/commonTest、shared/src/jvmTest、windowsApp/src/test、fixtures/test_engine.py：已有测试。DeviceTest 已有 recentSheetSnapsInBothDirections，尚需键盘专门回归。
+- shared/src/main/engine/levia_engine.py：yt-dlp 结构化提取下载、X 类型补充及网络策略；保留分享短链/网络安全/取消和现有一阶段复用机制。
+- windowsApp/src/main/kotlin/org/leviamedia/windows/Main.kt、Details.kt、WindowsComponents.kt、Storage.kt：转换页、文件拖放、格式/编码器、运行库及 Windows 发布。
+- androidApp/src/androidTest/kotlin/org/leviamedia/android/DeviceTest.kt、shared/src/commonTest、shared/src/jvmTest、windowsApp/src/test、fixtures/test_engine.py：已有测试。DeviceTest 已有 recentSheetSnapsInBothDirections，尚需键盘专门回归。
 - 构建：androidApp/build.gradle.kts、windowsApp/build.gradle.kts、scripts/Prepare-Windows.ps1、scripts/Build-Levia-Beta.ps1、.github/workflows/verify.yml。
 
 审查结论：视频下载、画质选择、无损合并、音频编码、X GIF 识别/命名、GIF 调色板、独立转换和硬件编码探测存在真实实现。显式 MP4/MKV 正在重编码；音频优先独立流在部分路径存在，但默认 SOURCE、手动选流、仅混合流等仍需修正。FFprobe 当前部分格式识别依赖文件名提示，需强化真实性/音轨校验。账号、独立字幕、组件更新、备份等旧规范功能尚未完整实现。此次保留并开发独立字幕，取消账号及已确认其他附加规划；无关未完成事项如实记录，不能宣称已完成。

@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $artwork = Join-Path (Split-Path $PSScriptRoot) 'artwork'
 Add-Type -AssemblyName PresentationCore
-[xml]$svg = Get-Content (Join-Path $artwork 'raven.svg') -Raw
+[xml]$svg = Get-Content (Join-Path $artwork 'levia.svg') -Raw
 $visual = [Windows.Media.DrawingVisual]::new()
 $ctx = $visual.RenderOpen()
 $ctx.PushTransform([Windows.Media.MatrixTransform]::new(8,0,0,8,-152,-144))
@@ -17,9 +17,9 @@ $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(576,576,96,96,[Windows
 $bitmap.Render($visual)
 $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
 $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-$stream = [IO.File]::Create((Join-Path $artwork 'raven.png'))
+$stream = [IO.File]::Create((Join-Path $artwork 'levia.png'))
 try { $encoder.Save($stream) } finally { $stream.Dispose() }
-$master = [Drawing.Image]::FromFile((Join-Path $artwork 'raven.png'))
+$master = [Drawing.Image]::FromFile((Join-Path $artwork 'levia.png'))
 $sizes = @(16,24,32,48,64,128,256)
 $images = [Collections.Generic.List[byte[]]]::new()
 foreach ($size in $sizes) {
@@ -36,7 +36,7 @@ foreach ($size in $sizes) {
     $bitmap.Dispose()
 }
 $master.Dispose()
-$writer = [IO.BinaryWriter]::new([IO.File]::Create((Join-Path $artwork 'raven.ico')))
+$writer = [IO.BinaryWriter]::new([IO.File]::Create((Join-Path $artwork 'levia.ico')))
 try {
     $writer.Write([uint16]0)
     $writer.Write([uint16]1)

@@ -9,7 +9,13 @@
 3. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
 4. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
 
-## 最近发布 · 2026-12-25
+## 0.2.2 · 2026-12-25
+
+[Levia v0.2.2](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.2) 统一双端命名。Android versionCode 16，调试签名与 0.2.1 一致，已禁用调试。Windows MSI 未签名，升级码与 0.2.1 一致。未实测真机覆盖安装及 Windows 安装升级。
+
+DeepSeek Flash 通过本地执行器安排构建、校验及汇总。使用 `./gradlew.bat --offline --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-022-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:packageMsi`，构建成功。产物与校验清单保存在本机 `build/release-022/`。APK 启动别名需从编译后的清单读取，单看 aapt badging 会漏报。
+
+## 0.2.1 · 2026-12-25
 
 [Levia v0.2.1](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.1) 对应提交 `2083a75`，修复了 X 独立音轨漏选问题，优化了抖音选源及水印提示。Android ARM64 的 versionCode 为 15，沿用上一版调试签名，已禁用调试。Windows x64 MSI 版本为 0.2.1，未签名。
 
@@ -17,7 +23,11 @@
 
 ## 后续 AI 分工
 
-按用户要求，主 AI 将构建、运行已有测试、打包、校验产物和整理日志等例行工作交给其他 AI 执行。执行方回报所用命令、结果、产物路径和失败信息。主 AI 负责问题定位、方案设计、代码修改和最终验收。分工不改变签名、推送和发布的授权要求。
+主 AI 负责问题定位、方案设计、代码修改和最终验收。构建、运行已有测试、打包、校验产物和整理日志等例行工作交给 DeepSeek 等低成本第三方 AI。启动同一平台的子代理不算完成这项分工。
+
+- 优先调用已配置的低成本模型，例如 DeepSeek Flash。没有可用的第三方模型时，先说明阻塞原因，征得用户同意后再换用其他方式。
+- 第三方 AI 通过受限的本地命令执行任务，仅接收必要的任务描述和脱敏结果。不要向第三方发送凭据、签名密钥、私人链接、未公开源码或原始日志。
+- 执行记录需包含实际模型、命令、结果、产物路径和失败信息。主 AI 复核结果，签名、推送和公开发布仍需用户授权。
 
 > 当前范围以 [Levia 轻量化规范](LEVIA_OPTIMIZATION_HANDOFF.md) 和[实施记录](LEAN_RESULTS.md)为准。下文旧版的本地转换、视频重编码、硬件管理、账号、额外附件导出和任意媒体命令规划均已取消。仅保留可选独立字幕和封面预览。
 
@@ -49,7 +59,7 @@ $betaSource = Join-Path (Get-Location) 'build/beta-publish-1217/after/Levia-0.1.
 
 ### 分发核齐后再做的维护
 
-1. 清理构建项目名、界面与资源和内部代码中遗留的 Raven。Android applicationId org.ravenmedia.android 是升级身份，保留现有值。Windows 已有数据目录、偏好节点、用户选择的下载位置和历史里的真实路径需保留或做兼容迁移。不要批量改写旧记录中的路径或加密数据。
+1. 构建项目名、资源、引擎和 Kotlin 命名空间已统一为 Levia。保留 Android 应用 ID 和桌面入口、Keystore 别名、Windows 偏好节点和双端原有目录。不要批量改写旧记录中的路径或加密数据。
 2. 按实测优化体积。Android 原型的减幅来自原生运行时替换，最终以实际源码构建并验证的正式包为准。Windows 已公开版本相比原本地 Beta MSI 小约 6%。代码优化优先合并重复平台逻辑并保留安全边界、断点续传和进度的现有行为。
 3. 继续执行 AGENTS.md 与 docs/TESTING.md。变更后复测旧版本覆装、B 站/X/YouTube、MediaStore、Windows 安装启动和文件完整性。当前授权只涵盖 Beta，1.0.0 正式版仍需另行授权。
  
@@ -157,8 +167,8 @@ https://b23.tv/AbC123。
 
 ## 上一轮排查计划（历史）
 
-1. 优先核对用户实际分享的链接形式。如需复现，请使用获授权的公开样本，或只确认域名和去掉标识符、查询参数的路径格式。检查 `shared/src/jvmAndAndroidMain/kotlin/org/ravenmedia/local/Links.kt` 中的 `WebLinks` 对分享文本和多链接的提取。现有规则把 bilibili.com 及子域、b23.tv 识别为 BILIBILI，本次记录却是 OTHER。
-2. 先补齐上述详细请求日志，利用脱敏记录定位失败目标。核对 `shared/src/main/engine/raven_engine.py` 的 `proxy_endpoint`、`site_host` 和重定向路径，分清首个目标与后续请求。按证据补充站点识别与必要的受信目标，保持 HTTPS、证书校验、私网限制与系统代理端点复核，不全局放行，不自动切换直连。
+1. 优先核对用户实际分享的链接形式。如需复现，请使用获授权的公开样本，或只确认域名和去掉标识符、查询参数的路径格式。检查 `shared/src/jvmAndAndroidMain/kotlin/org/leviamedia/local/Links.kt` 中的 `WebLinks` 对分享文本和多链接的提取。现有规则把 bilibili.com 及子域、b23.tv 识别为 BILIBILI，本次记录却是 OTHER。
+2. 先补齐上述详细请求日志，利用脱敏记录定位失败目标。核对 `shared/src/main/engine/levia_engine.py` 的 `proxy_endpoint`、`site_host` 和重定向路径，分清首个目标与后续请求。按证据补充站点识别与必要的受信目标，保持 HTTPS、证书校验、私网限制与系统代理端点复核，不全局放行，不自动切换直连。
 3. 按 [TESTING.md](TESTING.md) 补充 B 站分享、短链、重定向和伪造域名测试，回归 X GIF 及代理限制。重新构建 ARM64 内测包，分开记录自动测试和用户真机结果。本轮只交接，未改代码、重打包或复测 B 站。
 
 

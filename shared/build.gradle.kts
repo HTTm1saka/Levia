@@ -11,7 +11,7 @@ kotlin {
     jvm()
     android {
         withHostTest {}
-        namespace = "org.ravenmedia.shared"
+        namespace = "org.leviamedia.shared"
         compileSdk = 37
         minSdk = 31
         compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)

@@ -4,13 +4,13 @@
 
 ## Levia 0.1.0 Beta
 
-见[组件清单、许可证文本与分发审核缺口](compliance/beta/README.md)。本次公开源码及本地构建脚本，未分发应用二进制。下方 Raven 为项目旧名。
+见[组件清单、许可证文本与分发审核缺口](compliance/beta/README.md)。本次公开源码及本地构建脚本，未分发应用二进制。
 
 ## Android 下载组件 · 2026-12-14
 
 - 新增 [youtubedl-android aria2c 0.18.1](https://repo.maven.apache.org/maven2/io/github/junkfood02/youtubedl-android/aria2c/0.18.1/aria2c-0.18.1.pom)。AAR 的 SHA-256 为 `1dc1fff42d18b42ba9a60a5688530d7f14dda8bf9450178b18ccd84a1bff4311`，POM 声明 GPL-3.0。与现有 library、ffmpeg 版本一致，锁定在 Android 模块。用于对已验证的 X MP4 进行多连接下载。minSdk 31 和应用权限不变。
 - x86_64 测试 APK 中运行的 [aria2 1.37.0](https://github.com/aria2/aria2/tree/release-1.37.0) 上游[许可声明](https://github.com/aria2/aria2/blob/release-1.37.0/src/main.cc)为 GPL-2.0-or-later。ARM64 二进制已检查打包，未在真机运行。公开发布前须逐项核对 AAR 中的原生构建、依赖及对应源码和许可材料，含 GnuTLS、Nettle、GMP、libxml2、c-ares 等。
-- 参考 [Seal 的 DownloadUtil](https://github.com/JunkFood02/Seal/blob/5a4f5fb920e668424b4ffffa321d36f269c2e019/app/src/main/java/com/junkfood/seal/util/DownloadUtil.kt#L732-L736) 选择 aria2c 或 yt-dlp 原生分片的策略。复用其采用的上游库，Raven 自行适配选流、网络检查和进度。未引入 Seal 的界面、品牌或整套应用代码。
+- 参考 [Seal 的 DownloadUtil](https://github.com/JunkFood02/Seal/blob/5a4f5fb920e668424b4ffffa321d36f269c2e019/app/src/main/java/com/junkfood/seal/util/DownloadUtil.kt#L732-L736) 选择 aria2c 或 yt-dlp 原生分片的策略。复用其采用的上游库，Levia 自行适配选流、网络检查和进度。未引入 Seal 的界面、品牌或整套应用代码。
 
 ## 内部构建记录 · 2026-12-13
 

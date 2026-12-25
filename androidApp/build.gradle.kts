@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "org.ravenmedia.android"
+    namespace = "org.leviamedia.android"
     compileSdk = 37
 
     defaultConfig {
@@ -14,7 +14,7 @@ android {
         minSdk = 31
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 15
+        versionCode = 16
         versionName = providers.gradleProperty("leviaVersion").get()
 
     }
@@ -25,7 +25,7 @@ android {
             if (name == "release" || (name == "debug" && compact)) {
                 isMinifyEnabled = true
                 isShrinkResources = true
-                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "raven-r8.pro")
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "levia-r8.pro")
             }
         }
         debug {

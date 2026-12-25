@@ -75,7 +75,7 @@
 1. 先在 shared 的 Workspace.kt、Strings.kt 和两端 MainActivity.kt、Details.kt 完成全选双向切换，补测试。分离当前页和整个图集的作用域，别让 take(50) 截断图集。
 2. 独立实现关于页。共享纯函数负责版本解析、正式版筛选、资产匹配和错误映射。平台负责读版本、HTTP、打开外部链接。双端设置入口及构建配置同步。
 3. 在 Media.kt、Links.kt、Presets.kt、Selection.kt、Tasks.kt 扩展站点、源状态、媒体类型、原始索引和最少的持久化定位信息。新增字段提供兼容默认值，检查旧枚举、穷尽分支、旧 SQLite 与检查点反序列化。优先不迁移表结构。
-4. 先验证匿名解析能力，核实公开页面真实结构，再落地 shared/src/main/engine/raven_engine.py、YtDlp.kt 和统一媒体模型。脱敏离线样本只用于测试。尽早暴露站点访问限制，不为假定的接口设计复杂抽象。
+4. 先验证匿名解析能力，核实公开页面真实结构，再落地 shared/src/main/engine/levia_engine.py、YtDlp.kt 和统一媒体模型。脱敏离线样本只用于测试。尽早暴露站点访问限制，不为假定的接口设计复杂抽象。
 5. 接入 ProtectedData.kt、AndroidProtection.kt 和 Windows 现有保护实现，完成凭据隔离与脱敏。接入 Workspace.kt、Queue.kt、PreparedDownload.kt、Pipeline.kt、AndroidStorage.kt 和 Windows Storage.kt，保证任务独立及原子命名。复用 Ffmpeg.kt，图片绕过视频处理。
 6. 双端 SiteForm、详情、任务和错误提示接入。保留 Android 键盘 Insets 修复、最近下载面板和已修复的 DeviceTest。保留 Windows 原有动效和托盘。更新中英文 Strings。
 7. 回归、构建和交接。同步 README、PRD、REQUIREMENTS、TESTING、SECURITY、DOWNLOAD_ENGINE、MEDIA_PROCESSING、UI_ANDROID、UI_WINDOWS 和交接记录。列出新增依赖及许可证、双端体积变化、真实验证结果与限制。

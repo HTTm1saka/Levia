@@ -19,10 +19,10 @@ sourceSets.main {
 }
 
 tasks.withType<JavaExec>().configureEach {
-    systemProperty("raven.tools", rootProject.file(".raven-dev").absolutePath)
+    systemProperty("levia.tools", rootProject.file(".raven-dev").absolutePath)
 }
 tasks.test {
-    systemProperty("raven.tools", rootProject.file(".raven-dev").absolutePath)
+    systemProperty("levia.tools", rootProject.file(".raven-dev").absolutePath)
 }
 
 // This target is Windows x64 only. Preserve JDBC classes, service registration, multi-release metadata and licenses.
@@ -59,7 +59,7 @@ dependencies {
 tasks.register<JavaExec>("authorizedSmoke") {
     dependsOn(tasks.testClasses)
     classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("org.ravenmedia.windows.AuthorizedSmokeKt")
+    mainClass.set("org.leviamedia.windows.AuthorizedSmokeKt")
     standardInput = System.`in`
 }
 
@@ -121,7 +121,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
 
 compose.desktop {
     application {
-        mainClass = "org.ravenmedia.windows.MainKt"
+        mainClass = "org.leviamedia.windows.MainKt"
         val displayVersion = providers.gradleProperty("leviaVersion").get()
         jvmArgs += "-Dlevia.version=$displayVersion"
         nativeDistributions {
@@ -131,7 +131,7 @@ compose.desktop {
                 outputBaseDir.set(layout.buildDirectory.dir(it))
             }
             targetFormats(TargetFormat.Msi)
-            windows.iconFile.set(rootProject.file("artwork/raven.ico"))
+            windows.iconFile.set(rootProject.file("artwork/levia.ico"))
             packageName = "Levia"
             packageVersion = displayVersion.substringBefore("-")
             appResourcesRootDir.set(layout.buildDirectory.dir("tools"))

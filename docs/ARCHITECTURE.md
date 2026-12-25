@@ -10,7 +10,7 @@ Panel 统一计算可选范围和按钮状态。Workspace 在提交前冻结作�
 建议采用以下 Gradle 结构，具体插件和 SDK 版本在技术验证后锁定。
 
 ```text
-Raven/
+Levia/
   AGENTS.md  README.md  LICENSE
   docs/
   gradle/libs.versions.toml

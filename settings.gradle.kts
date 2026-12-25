@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Raven"
+rootProject.name = "Levia"
 include(":shared", ":windowsApp", ":androidApp")

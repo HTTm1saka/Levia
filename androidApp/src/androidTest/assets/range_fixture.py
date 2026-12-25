@@ -12,12 +12,12 @@ import threading
 import time
 import urllib.request
 
-spec = importlib.util.spec_from_file_location("raven_engine", sys.argv[1])
+spec = importlib.util.spec_from_file_location("levia_engine", sys.argv[1])
 engine = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine)
 sys.path.insert(0, sys.argv[2])
 executable = sys.argv[3]
-env = {"LD_LIBRARY_PATH": os.environ["RAVEN_ARIA_LIB"], "PATH": "/system/bin"}
+env = {"LD_LIBRARY_PATH": os.environ["LEVIA_ARIA_LIB"], "PATH": "/system/bin"}
 version = subprocess.check_output([executable, "--version"], env=env).decode().splitlines()[0]
 print("RANGE_TEST", version, flush=True)
 data = Path("owned.mp4").read_bytes()

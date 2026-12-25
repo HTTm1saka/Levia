@@ -6,7 +6,7 @@
 
 - MainActivity、DownloadHome 与清单统一处理窗口尺寸。API 31 模拟器 1080×2200、420 dpi 上，dumpsys 的 IME 顶边为 1425，UIAutomator 的面板底边为 1215。210 px 空隙等于底部导航区域高度。父层已应用 Scaffold padding 却未消费，首页再叠加 IME。现在启用 adjustResize，在父层消费 padding 后应用 imePadding，删除子层重复处理。键盘出现时收起面板，点击或拖动展开先隐藏键盘。复测两边均为 1425，正常展开约 68%。
 - Selection、Presets、Queue、Pipeline 和 Ffmpeg 统一格式策略。自动优先 MP4，必要时 MKV。指定容器优先同画质兼容流，否则重新选择。普通视频只复制。独立音轨优先，只有混合源时每项等待确认。站点预设保存输出偏好，音频编码参数使用全局设置。X 动图保留真 GIF、宽度、帧率、源视频和按创建时间命名。
-- raven_engine.py 与双端存储支持可选独立字幕，目前限一条可直接取得的原格式轨道，默认关闭。取消嵌入、烧录及额外附件导出规划。保留封面预览。
+- levia_engine.py 与双端存储支持可选独立字幕，目前限一条可直接取得的原格式轨道，默认关闭。取消嵌入、烧录及额外附件导出规划。保留封面预览。
 - 两端移除本地转换、硬件管理、视频重编码、APNG/WebP/WebM 输出和媒体自定义命令。匿名下载，保留数据加密。旧历史和文件保留，停用的本地任务可取消，旧网络任务可重选。Android 改用 Next，Windows 替换旧静态工具。应用 ID 仍为 org.ravenmedia.android。
 
 ## 测试与限制

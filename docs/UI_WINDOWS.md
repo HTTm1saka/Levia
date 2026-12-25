@@ -46,7 +46,7 @@ Windows 10 22H2+ x64，视觉以 Windows 10 时代 Fluent Design 1 为准，不�
 | 3 | Windows App SDK / WinUI 原生控件，通过经验证的 XAML Islands/原生 HWND 宿主桥接 | Compose 无法可靠提供控件行为或动效时；必须验证宿主集成 |
 | 4 | 可选原生辅助窗口或局部原生模块 | Islands/内嵌方案不可靠，但独立窗口可满足体验；避免复制业务逻辑 |
 
-WinUI 3 的默认样式并非完整 Windows 10 FD1。必须按 Raven FD1 令牌做主题/控件适配，不因采用微软库而自动换成 Win11 风格。官方 XAML Islands 文档列出 WPF、WinForms、Win32 宿主；**没有据此确认 Compose Desktop/JVM 直接受支持**。SwingPanel 不是 XAML 宿主的现成等价物。允许用 C++/Win32 桥接（JNI/JNA 或窄接口）或受控原生辅助进程，具体方案先写 ADR。无需为使用原生文件对话框强行引入整个 WinUI 运行时。禁止私有 API、脆弱注入或未经许可重分发系统 DLL。
+WinUI 3 的默认样式并非完整 Windows 10 FD1。必须按 Levia FD1 令牌做主题/控件适配，不因采用微软库而自动换成 Win11 风格。官方 XAML Islands 文档列出 WPF、WinForms、Win32 宿主；**没有据此确认 Compose Desktop/JVM 直接受支持**。SwingPanel 不是 XAML 宿主的现成等价物。允许用 C++/Win32 桥接（JNI/JNA 或窄接口）或受控原生辅助进程，具体方案先写 ADR。无需为使用原生文件对话框强行引入整个 WinUI 运行时。禁止私有 API、脆弱注入或未经许可重分发系统 DLL。
 
 ### 原生桥接技术验证门槛
 1. 在 Windows 10 22H2 与 Windows 11 构建验证最小宿主控件；核对 SDK 支持和分发许可。记录实际工具链、所需运行时及安装包影响。
@@ -56,4 +56,4 @@ WinUI 3 的默认样式并非完整 Windows 10 FD1。必须按 Raven FD1 令牌�
 5. 不满足门槛则回退至经过测试的 Compose 组件或原生对话框；报告真实限制。若需要全面更换 Windows UI 框架，先获得用户确认。
 
 ## 5. 图标与无障碍
-独立渡鸦轮廓融入向下箭头；黑、深灰、蓝紫为品牌色，UI 不绑定品牌色。源 SVG，Windows 多尺寸 ICO/PNG，托盘简化单色版。最终图标尚未制作。支持高对比、键盘全流程、文本放大、可读状态名称、屏幕阅读器语义；颜色不得是状态唯一信号。中文/英文使用资源文件，测试长文本不截断。参见 TESTING 的 T14/T18/T20。
+使用 Levia 蓝色鲸鱼图标，源文件为 `artwork/levia.svg`，通过 `scripts/Render-Icons.ps1` 生成 Windows ICO 和 PNG。支持高对比、键盘全流程、文本放大、可读状态名称、屏幕阅读器语义；颜色不得是状态唯一信号。中文/英文使用资源文件，测试长文本不截断。参见 TESTING 的 T14/T18/T20。
