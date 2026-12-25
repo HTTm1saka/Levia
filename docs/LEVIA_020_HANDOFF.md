@@ -1,5 +1,9 @@
 # Levia 0.2.0-beta 开发交接与验收规范
 
+> **发布规则**　自 `v0.2.1` 起，后续只发正式版，不再发布 Beta。下文旧版本号仅供历史核对。详见[正式版发布规则](HANDOFF.md#正式版发布规则)。
+
+> **后续 AI 分工**　构建、跑测试、打包等例行工作交给其他 AI 执行，主 AI 负责排查、开发和验收。详见[交接分工](HANDOFF.md#后续-ai-分工)。
+
 项目根目录为 `H:\codex\downloader\Raven-development-spec\Raven-spec`。交接基线为 main 的 `4755007`，当时工作区干净。仓库 https://github.com/HTTm1saka/Levia 。原始需求在 `I:\IDM\text_\Levia-new-requirements-and-codex-brief.md`。本文可独立使用。
 
 ## 交接状态与执行边界

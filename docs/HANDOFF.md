@@ -1,7 +1,27 @@
-# Levia 开发交接 · 2026-12-15
+# Levia 开发交接
+
+## 正式版发布规则
+
+自 `v0.2.1` 起，后续公开发布一律使用正式版，不再发布 Beta 或其他预发布版本。客户端会过滤预发布标签和标题，仅将 GitHub Release 标为 Latest 仍可能导致用户查不到更新。旧交接记录中的 Beta 命名仅供历史核对。
+
+1. 双端统一使用递增的三段式版本号 `X.Y.Z`，同步更新 `gradle.properties` 中的 `leviaVersion` 并递增 Android `versionCode`。
+2. GitHub 标签使用 `vX.Y.Z`，标题使用 `Levia X.Y.Z` 加更新摘要。正式发布时关闭 Draft 和 Pre-release，设为 Latest。
+3. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
+4. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
+
+## 最近发布 · 2026-12-25
+
+[Levia v0.2.1](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.1) 对应提交 `2083a75`，修复了 X 独立音轨漏选问题，优化了抖音选源及水印提示。Android ARM64 的 versionCode 为 15，沿用上一版调试签名，已禁用调试。Windows x64 MSI 版本为 0.2.1，未签名。
+
+已用 GitHub 实际发布数据验证双端从 `0.2.0-beta` 检查更新时能取得正确链接，两个安装包回下载校验通过。尚未验证实际覆盖安装及 Android 真机原帖下载。
+
+## 后续 AI 分工
+
+按用户要求，主 AI 将构建、运行已有测试、打包、校验产物和整理日志等例行工作交给其他 AI 执行。执行方回报所用命令、结果、产物路径和失败信息。主 AI 负责问题定位、方案设计、代码修改和最终验收。分工不改变签名、推送和发布的授权要求。
 
 > 当前范围以 [Levia 轻量化规范](LEVIA_OPTIMIZATION_HANDOFF.md) 和[实施记录](LEAN_RESULTS.md)为准。下文旧版的本地转换、视频重编码、硬件管理、账号、额外附件导出和任意媒体命令规划均已取消。仅保留可选独立字幕和封面预览。
-## Hydrogen 接手 · 2026-12-17
+
+## 历史记录 · Hydrogen 接手 · 2026-12-17
 
 用户把后续构建交给 Hydrogen。当前 Windows Beta 安装包已公开，Android 的 ARM64 原生源码构建还在跑。优先查下面的运行状态，再继续本地打包。下方旧暂停点仅作历史参考。
 
