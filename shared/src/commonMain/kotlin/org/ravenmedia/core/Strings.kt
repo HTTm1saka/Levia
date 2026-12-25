@@ -138,6 +138,13 @@ class Strings(private val chinese: Boolean) {
     fun douyinMerge(media: MediaItem, options: DownloadOptions): String? {
         if (media.website != Website.DOUYIN) return null
         val pair = runCatching { media.select(options) }.getOrNull() ?: return null
+        if (options.preferClean && !options.image && !options.output(media).audioOnly) {
+            when (pair.first().watermark) {
+                Watermark.MARKED -> return choose("The selected video has a watermark.", "当前选中的视频源带水印。")
+                Watermark.UNKNOWN -> return choose("The selected video may have a watermark.", "当前视频源无法确认是否带水印。")
+                Watermark.CLEAN -> Unit
+            }
+        }
         if (pair.size != 2 || pair.first().playbackGroup == null) return null
         val rate = pair.last().audioBps?.let { (it + 500) / 1000 } ?: return null
         val quality = pair.first().shortSide?.let { "${it}p" }.orEmpty()

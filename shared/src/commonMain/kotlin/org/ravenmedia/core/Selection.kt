@@ -21,6 +21,11 @@ private fun MediaStream.betterSound(streams: List<MediaStream>): MediaStream? {
     }.maxByOrNull { it.audioBps ?: 0 }
 }
 
+// X HLS audio renditions may omit CODECS. FFprobe verifies the downloaded audio before muxing.
+private fun MediaItem.audioTracks() = streams.filter {
+    it.videoCodec == "none" && it.audioCodec != "none" && (it.audioCodec != null || website == Website.X)
+}
+
 fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.mediaId != null && options.mediaId != id) throw RavenException(FailureCode.SELECTION)
     if (options.subtitle != null && options.subtitle !in subtitles) throw RavenException(FailureCode.SUBTITLE)
@@ -28,13 +33,14 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.image) return listOf(streams.singleOrNull() ?: throw RavenException(FailureCode.SELECTION))
     val streams = if (website != Website.DOUYIN) this.streams else this.streams.sortedWith(
         compareBy<MediaStream> { options.preferClean && it.watermark == Watermark.CLEAN }
+            .thenBy { options.preferClean && it.watermark != Watermark.MARKED }
             .thenBy { it.shortSide }.thenBy { it.height }.thenBy { it.width }.thenBy { it.fps })
     val output = options.output(this)
     if (output.retired) throw RavenException(FailureCode.REMOVED)
     val manual = options.streams.map { selected ->
         streams.singleOrNull { it.id == selected } ?: throw RavenException(FailureCode.SELECTION)
     }
-    val audio = streams.filter { it.videoCodec == "none" && it.audioCodec != null && it.audioCodec != "none" }
+    val audio = audioTracks()
     val manualAudio = manual.firstOrNull { it in audio }
     if (output.audioOnly) {
         if (audio.isNotEmpty()) {
@@ -58,7 +64,13 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
         val resolution = if (website == Website.DOUYIN) it.shortSide else it.height
         it.videoCodec != "none" && (limit == null || (resolution ?: Int.MAX_VALUE) <= limit)
     }
-    val best = if (manual.isEmpty()) videos.lastOrNull() else manual.singleOrNull { it.videoCodec != "none" }
+    val xVideo = website == Website.X && type.kind != MediaKind.ANIMATED_GIF && output != OutputFormat.GIF
+    val best = when {
+        manual.isNotEmpty() -> manual.singleOrNull { it.videoCodec != "none" }
+        // With no separate track, prefer a potentially muxed MP4 over a known silent variant.
+        xVideo && audio.isEmpty() -> videos.lastOrNull { it.audioCodec != "none" } ?: videos.lastOrNull()
+        else -> videos.lastOrNull()
+    }
     if (best == null) {
         if (manual.isEmpty() && output == OutputFormat.SOURCE && streams.all { it.videoCodec == "none" } && audio.isNotEmpty())
             return listOf(audio.last())
@@ -66,7 +78,7 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     }
     if (output == OutputFormat.GIF) return listOf(best)
     val compatible = if (manual.isEmpty() && best.height != null) videos.lastOrNull {
-        (!options.preferClean || best.watermark != Watermark.CLEAN || it.watermark == Watermark.CLEAN) &&
+        (!options.preferClean || website != Website.DOUYIN || it.watermark == best.watermark) &&
             it.height == best.height && it.width == best.width && it.fps == best.fps && mp4Video(it.videoCodec) &&
             (it.audioCodec != "none" || best.audioCodec == "none" || audio.isNotEmpty())
     } else null
@@ -77,7 +89,9 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
         options.preferClean && video.watermark == Watermark.CLEAN) {
         video.betterSound(streams)?.let { return listOf(video, it) }
     }
-    val track = manualAudio ?: audio.lastOrNull()?.takeIf { video.audioCodec == "none" }
+    val track = manualAudio ?: audio.lastOrNull()?.takeIf {
+        video.audioCodec == "none" || (xVideo && video.audioCodec == null)
+    }
     return listOfNotNull(video, track)
 }
 
@@ -94,7 +108,7 @@ fun DownloadOptions.previewFormat(media: MediaItem): OutputFormat {
 }
 
 fun MediaItem.choices(options: DownloadOptions): List<MediaStream> {
-    val audio = streams.filter { it.videoCodec == "none" && it.audioCodec != null && it.audioCodec != "none" }
+    val audio = audioTracks()
     return if (options.output(this).audioOnly && audio.isNotEmpty()) audio.reversed() else streams.reversed()
 }
 

@@ -22,6 +22,12 @@ class DouyinRulesTest {
         val high = clean.copy(id = "hi", height = 1080, watermark = Watermark.UNKNOWN)
         val item = MediaItem("123", null, MediaType(MediaKind.VIDEO), null, listOf(high, clean), website = Website.DOUYIN)
         assertEquals(clean, item.select(DownloadOptions()).single())
+        val marked = high.copy(id = "wm", height = 1920, watermark = Watermark.MARKED)
+        val fallback = item.copy(streams = listOf(high, marked))
+        assertEquals(high, fallback.select(DownloadOptions()).single())
+        assertEquals(marked, fallback.select(DownloadOptions(preferClean = false)).single())
+        assertContains(Strings(true).douyinMerge(fallback, DownloadOptions())!!, "无法确认")
+        assertContains(Strings(true).douyinMerge(fallback, DownloadOptions(streams = listOf("wm")))!!, "带水印")
         assertEquals(high, item.select(DownloadOptions(preferClean = false)).single())
         assertFailsWith<RavenException> { item.select(DownloadOptions(streams = listOf("gone"))) }
         assertFailsWith<RavenException> { item.select(DownloadOptions(mediaId = "456")) }

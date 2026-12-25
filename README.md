@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.0-beta.douyin-auto-merge"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?include_prereleases&label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.1"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Tech Stack">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/Levia-0.2.0-beta.douyin-auto-merge-arm64-debug.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/Levia-0.2.0-beta.douyin-auto-merge-windows-x64.msi"><b>下载 Windows MSI · 121.8 MB</b></a><br><br>
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/Levia-0.2.1-arm64.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/Levia-0.2.1-windows-x64.msi"><b>下载 Windows MSI · 120.4 MB</b></a><br><br>
   <a href="#gif">动图示例</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-功能速览">功能速览</a> ·
@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <sub>0.2.0-beta Beta 版 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
+  <sub>0.2.1 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
 </p>
 
 <a id="gif"></a>
@@ -71,12 +71,17 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ---
 
-## 0.2.0-beta · 抖音自动无损合并
+## 0.2.1 · X 视频声音与抖音选源
+
+- **X 视频**　部分播放列表提供了独立音轨，却没有标注音频编码。Levia 现在会识别这类音轨，下载后验证并合并。没有独立音轨时，自动选流会优先尝试可能含声音的版本。原本静音的视频仍可保存。
+- **抖音**　开启「无水印优先」后，Levia 会检查同一播放记录的多个地址，依次优先选择无水印、水印状态未知、明确带水印的版本。后两种情况会在详细确认页提示。平台可能只提供带水印的版本，作者嵌入画面的标记会保留。
+- **升级后**　请重新粘贴原帖链接，新建任务并使用自动选流。旧任务可能沿用之前的选项，已保存的无声文件不会自动补回音轨。
+
+### 抖音自动无损合并
 
 - **自动无损合并**：新建普通抖音视频任务并保持「无水印优先」「最高画质」和自动选流时，如果同一播放标识的另一个无水印版本有更高码率的可用 AAC 音轨，确认页会提示下载两个版本。视频和音频都直接复制，不重新编码，最终只输出一个文件。
 - **谨慎触发**：只在同一播放标识、时长差不超过 80 ms、音轨可验证且码率更高时配对；手动选流、指定画质上限、仅音频或缺少可靠码率时不跨版本合并。两个版本时间轴不匹配、已选版本丢失或第二音轨不再更优时任务失败并要求重选；第二份下载中断也会使任务失败，未启用失败自动重试。
 - **其他更新**：解析失败（尚未生成任务）也会留在本地诊断中；开启详细请求日志后记录解析与下载请求的脱敏轨迹。合集全选、关于页与大陆抖音图集等 0.2.0 功能保持不变。
-- **安装包**：Android `0.2.0-beta`（versionCode 14，仅 arm64-v8a）、Windows 安装器 `0.2.0`（界面显示 `0.2.0-beta`，UpgradeCode 沿用 0.1.0）。
 - **尚未验收**：API 31 模拟器在线双流测试在下载阶段遇到 `TLS_EOF` / `TLS_ERROR`，未完成自动合并与保存读回；未运行本地双文件回放，也没有 ARM64 真机结果。电脑端已用授权样本确认两档公开源与双流下载，但自动合并成品尚未完成 App 级验收。详见 [抖音自动合并交接](docs/DOUYIN_AUTO_MERGE_HANDOFF.md)。
 
 ## 🛠 功能速览
@@ -94,20 +99,20 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ## 📦 快速获取与本地构建
 
-### 下载安装包 · v0.2.0-beta.douyin-auto-merge
+### 下载安装包 · v0.2.1
 
 | 平台 | 直接下载 | 签名 |
 | --- | --- | --- |
-| Android 12 及以上 · ARM64 | [APK（21.63 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/Levia-0.2.0-beta.douyin-auto-merge-arm64-debug.apk) | Android 调试签名 |
-| Windows 10 22H2 及以上 · x64 | [MSI（121.76 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/Levia-0.2.0-beta.douyin-auto-merge-windows-x64.msi) | 未签名 |
+| Android 12 及以上 · ARM64 | [APK（21.63 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/Levia-0.2.1-arm64.apk) | Android 调试签名 |
+| Windows 10 22H2 及以上 · x64 | [MSI（120.39 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/Levia-0.2.1-windows-x64.msi) | 未签名 |
 
-安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
+可在「关于」页检查更新，或使用上方链接手动下载。安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
 
-[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.0-beta.douyin-auto-merge)
+[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.1)
 
 ### 从源码构建
 
-当前开发版需要单独准备原生组件。请先阅读[构建说明](docs/NATIVE_BUILD.md)，再运行下方命令。旧版 Beta 助手仅用于历史版本。
+从源码构建需要单独准备原生组件。请先阅读[构建说明](docs/NATIVE_BUILD.md)，再运行下方命令。旧版构建助手仅用于历史版本。
 
 在项目根目录运行 `python scripts/restore-native.py`，校验并恢复本地依赖。
 
@@ -168,7 +173,15 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 
 ## English
 
-The 0.2.0-beta Douyin auto-merge update adds automatic lossless audio pairing for Douyin videos. With the default "no watermark first", "highest quality" and automatic stream selection, Levia downloads a second clean rendition when it carries a higher-bitrate AAC track for the same playback, then copies the best video and audio without re-encoding. Manual selection, quality caps, audio-only mode and missing audio data skip pairing. Failed lookups now persist locally in diagnostics. Android end-to-end merge validation is still pending: the API 31 emulator run hit TLS errors during download and no ARM64 device run was performed; the desktop app was verified to download both authorized sample renditions. See [the Douyin auto-merge handoff](docs/DOUYIN_AUTO_MERGE_HANDOFF.md).
+### What's new in 0.2.1
+
+- **X videos** now pick up separate audio tracks even when the playlist omits the audio codec. When no separate track is available, automatic selection favors variants that may include audio.
+- **Douyin** checks more playback addresses. With “no watermark first” enabled, Levia prefers clean sources, then sources of unknown status, then marked sources. The confirmation screen warns about the last two cases. Creator overlays remain part of the video.
+- **After upgrading**, paste the original link and start a new download with automatic stream selection. Existing silent files cannot recover missing audio from the update alone.
+
+### Douyin lossless audio pairing
+
+With the default "no watermark first", "highest quality" and automatic stream selection, Levia downloads a second clean rendition when it carries a higher-bitrate AAC track for the same playback, then copies the best video and audio without re-encoding. Manual selection, quality caps, audio-only mode and missing audio data skip pairing. Failed lookups now persist locally in diagnostics. Android end-to-end merge validation is still pending: the API 31 emulator run hit TLS errors during download and no ARM64 device run was performed; the desktop app was verified to download both authorized sample renditions. See [the Douyin auto-merge handoff](docs/DOUYIN_AUTO_MERGE_HANDOFF.md).
 
 ### Save X animations as looping GIFs
 
@@ -180,12 +193,12 @@ Share an X (Twitter) post to Levia on Android or paste the link on Windows. When
 
 No ads, telemetry or clipboard monitoring. Use only media you have permission to download.
 
-### Download v0.2.0-beta.douyin-auto-merge
+### Download v0.2.1
 
-- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/Levia-0.2.0-beta.douyin-auto-merge-arm64-debug.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
-- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/Levia-0.2.0-beta.douyin-auto-merge-windows-x64.msi) — unsigned. Windows may display a security warning.
+- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/Levia-0.2.1-arm64.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
+- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/Levia-0.2.1-windows-x64.msi) — unsigned. Windows may display a security warning.
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.0-beta.douyin-auto-merge/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.0-beta.douyin-auto-merge)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.1/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.1)
 
 ### Build locally
 

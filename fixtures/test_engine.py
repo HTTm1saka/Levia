@@ -212,6 +212,13 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(1, len(raven_engine.dy_video({"play_addr": dict(addr, has_watermark=True)}, True)))
         self.assertFalse(raven_engine.dy_video(dict(video, is_drm=True), True))
         self.assertEqual(1, len(raven_engine.dy_video(video)))
+        mirror = "https://a.douyinvod.com/video.mp4"
+        signed = dict(addr, url_list=[original + "&signature=sentinel"])
+        self.assertEqual(["MARKED"], [v["watermark"] for v in raven_engine.dy_video({"play_addr": signed}, True)])
+        mirrors = dict(addr, url_list=[mirror, original + "&signature=sentinel", original])
+        variants = raven_engine.dy_video({"play_addr": mirrors}, True)
+        self.assertEqual(["UNKNOWN", "CLEAN"], [v["watermark"] for v in variants])
+        self.assertEqual(original.replace("playwm", "play"), variants[1]["url"])
         work = "https://www.douyin.com/video/123"
         html = ('<script>window._ROUTER_DATA=' + raven_engine.json.dumps({"aweme_id":"123","video":video}) + '</script>').encode()
         client = Mock(dy_has_cookie=False)

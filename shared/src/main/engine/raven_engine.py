@@ -821,6 +821,8 @@ def dy_id(value):
 def dy_public_playback(addr, url):
     # Only unsigned public share records bound to the same video.
     from urllib.parse import parse_qs
+    if not url.startswith("https://aweme.snssdk.com/") or any(c.isspace() for c in url):
+        return None
     parsed = urlsplit(url)
     if (parsed.scheme != "https" or parsed.netloc != "aweme.snssdk.com"
             or parsed.path != "/aweme/v1/playwm/" or parsed.fragment
@@ -953,10 +955,14 @@ def dy_video(video, playback=False):
                                 filesize=addr.get("data_size"), watermark=watermark,
                                 vcodec=row.get("codec_type"), acodec=row.get("audio_codec")))
             if playback and field in ("play_addr", "playAddr") and watermark == "UNKNOWN" and mark is None:
-                alternate = dy_public_playback(addr, url)
-                if alternate:
-                    # Preserve the existing share format ID for tasks already pinned to it.
+                # Keep the ID above stable even if the share URL cannot yield a playback variant.
+                if urlsplit(url).path == "/aweme/v1/playwm/":
                     formats[-1]["watermark"] = "MARKED"
+                # A CDN mirror can precede the public playback endpoint in the same record.
+                alternate = next((candidate for link in addr.get("url_list") or addr.get("urlList") or []
+                                  if isinstance(link, str)
+                                  and (candidate := dy_public_playback(addr, link))), None)
+                if alternate:
                     formats.append(dict(formats[-1], url=alternate, format_id=dy_id((key, "play")),
                                         watermark="CLEAN", filesize=None, public_playback=True,
                                         dy_group=dy_id(addr["uri"])))
