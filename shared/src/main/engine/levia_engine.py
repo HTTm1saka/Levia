@@ -791,7 +791,7 @@ def dy_detail(html, work_id):
                 pending.extend(value)
             elif isinstance(value, dict):
                 if str(value.get("aweme_id") or value.get("awemeId")) == work_id and (
-                        "video" in value or "images" in value or "image_post_info" in value):
+                        "video" in value or "images" in value or "image_post_info" in value or "imagePostInfo" in value):
                     if value.get("is_delete") is True:
                         raise BlockedConnection("DELETED")
                     if value.get("is_live") or value.get("live_replay_info") or value.get("is_paid"):
@@ -804,7 +804,10 @@ def dy_detail(html, work_id):
 def dy_source(obj):
     if not isinstance(obj, dict):
         return None
-    for url in obj.get("url_list") or obj.get("urlList") or []:
+    urls = obj.get("url_list") or obj.get("urlList")
+    if not isinstance(urls, list):
+        return None
+    for url in urls:
         if isinstance(url, str):
             try:
                 dy_url(url)
@@ -1011,10 +1014,40 @@ def dy_check_formats(client, formats):
         seen.add(identity)
 
 
+def dy_picture_source(picture):
+    first = dy_source(picture)
+    if not first:
+        return None
+    original = urlsplit(first)
+    if not original.hostname.endswith(".douyinpic.com"):
+        return first
+    key, _, variant = original.path.partition("~")
+    if key in ("", "/"):
+        return first
+    # Some mobile pages put a regional, resized rendition first. Use only
+    # signed URLs supplied for the same object, without probing or retrying.
+    for url in picture.get("url_list") or picture.get("urlList"):
+        if not isinstance(url, str):
+            continue
+        try:
+            target = dy_url(url)
+        except (BlockedConnection, ValueError):
+            continue
+        if not re.fullmatch(r"p[0-9]+-sign\.douyinpic\.com", target.hostname):
+            continue
+        if target.path == original.path or (
+                variant.startswith("tplv-dy-shrink:") and
+                target.path.startswith(key + "~tplv-dy-aweme-images:") and
+                target.path.endswith(".webp")):
+            return url
+    return first
+
+
 def dy_work(detail, canonical):
     work_id = canonical.rsplit("/", 1)[1]
     info = {"id": work_id, "canonical": canonical, "extractor_key": "Douyin"}
-    images = detail.get("images") or (detail.get("image_post_info") or {}).get("images")
+    post = detail.get("image_post_info") or detail.get("imagePostInfo")
+    images = detail.get("images") or (post.get("images") if isinstance(post, dict) else None)
     if not images:
         if "/note/" in canonical:
             raise BlockedConnection("PARSER")
@@ -1029,14 +1062,18 @@ def dy_work(detail, canonical):
     entries = info["entries"] = []
     for position, entry in enumerate(images, 1):
         row = entry if isinstance(entry, dict) else {}
-        picture = row.get("display_image") or row
-        image = dy_source(picture)
-        video = row.get("video") or {}
+        image = None
+        for picture in (row.get("origin_image"), row.get("originImage"),
+                        row.get("display_image"), row.get("displayImage"), row):
+            image = dy_picture_source(picture)
+            if image:
+                break
+        video = row["video"] if isinstance(row.get("video"), dict) else {}
         formats = dy_video(video)
         is_video = bool(formats or (video and not image))
         if not is_video and image:
             formats = [dict(format_id="original", ext="img", protocol="https", url=image)]
-        identity = row.get("image_id") or row.get("id")
+        identity = row.get("image_id") or row.get("imageId") or row.get("id")
         if is_video and formats:
             identity = identity or video.get("vid") or (video.get("play_addr") or {}).get("uri")
         if not identity and formats:
@@ -1045,7 +1082,8 @@ def dy_work(detail, canonical):
                 formats = []
         entries.append({"id": dy_id((work_id, is_video, identity)), "playlist_index": position,
                         "kind": "VIDEO" if is_video else "IMAGE", "formats": formats,
-                        "preview": dy_source(row.get("thumbnail")) or image or dy_source(video.get("cover"))})
+                        "preview": dy_source(row.get("thumbnail")) or dy_source(row.get("thumbnail_image"))
+                        or dy_source(row.get("thumbnailImage")) or image or dy_source(video.get("cover"))})
     return info
 
 
@@ -1083,11 +1121,12 @@ def dy_extract(client, url, args):
     emit("canonical", url)
     work_id = url.rsplit("/", 1)[1]
     if args.web or "/note/" in url:
-        # Anonymous video lookup uses the public share page's structured router data.
+        # Anonymous lookups use the public share page's structured router data.
         # Imported credentials remain confined to the original www.douyin.com page.
         page = url
-        if "/video/" in url and not client.dy_has_cookie:
-            page = f"https://www.iesdouyin.com/share/video/{work_id}/"
+        if not client.dy_has_cookie:
+            kind = "video" if "/video/" in url else "note"
+            page = f"https://www.iesdouyin.com/share/{kind}/{work_id}/"
         with client.urlopen(page) as response:
             html = response.read(8 * 1024 * 1024).decode("utf-8", "replace")
         info = dy_work(dy_detail(html, work_id), url)

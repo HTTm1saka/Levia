@@ -16,6 +16,7 @@ kotlin {
 sourceSets.main {
     resources.srcDir("../shared/src/main/engine")
     resources.srcDir("../artwork")
+    resources.exclude("convert.png", "home.png", "settings.png", "sunset.gif", "levia.svg", "levia.ico")
 }
 
 tasks.withType<JavaExec>().configureEach {
@@ -45,12 +46,29 @@ val windowsSqlite = tasks.register<Jar>("windowsSqlite") {
     isReproducibleFileOrder = true
 }
 
+// Keep JNA classes, licenses and the one dispatch library used by the x64 app.
+val jnaDistribution = configurations.create("jnaDistribution") { isTransitive = false }
+val windowsJna = tasks.register<Jar>("windowsJna") {
+    archiveBaseName.set("jna-windows-x64")
+    archiveVersion.set(libs.versions.jna.get())
+    from({ jnaDistribution.map { zipTree(it) } }) {
+        exclude("META-INF/MANIFEST.MF")
+        exclude { file ->
+            file.name.contains("jnidispatch") && file.path != "com/sun/jna/win32-x86-64/jnidispatch.dll"
+        }
+    }
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 dependencies {
     implementation(project(":shared"))
     implementation(libs.coroutines.swing)
     sqliteDistribution(libs.sqlite.jdbc)
     implementation(files(windowsSqlite))
-    implementation(libs.jna.platform)
+    jnaDistribution("net.java.dev.jna:jna:${libs.versions.jna.get()}")
+    implementation(files(windowsJna))
+    implementation(libs.jna.platform) { exclude(group = "net.java.dev.jna", module = "jna") }
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.material:material:1.12.2")
     testImplementation(kotlin("test"))

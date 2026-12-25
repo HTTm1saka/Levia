@@ -105,6 +105,46 @@ class EngineTests(unittest.TestCase):
             with self.assertRaises(levia_engine.BlockedConnection):
                 levia_engine.dy_canonical(bad)
 
+    def test_douyin_picture_prefers_same_object_on_standard_cdn(self):
+        first = "https://p5-ex-zone-sign.douyinpic.com/album/key~tplv-dy-shrink:1440:1981.webp"
+        preferred = "https://p11-sign.douyinpic.com/album/key~tplv-dy-aweme-images:q75.webp?s=1"
+        urls = [first, preferred.replace("/key", "/other"), preferred.replace("https:", "http:"),
+                preferred.replace(".com/", ".com.example.org/")]
+        self.assertEqual(first, levia_engine.dy_picture_source({"url_list": urls}))
+        self.assertEqual(preferred, levia_engine.dy_picture_source({"urlList": urls + [preferred]}))
+        self.assertEqual(first, levia_engine.dy_source({"url_list": urls + [preferred]}))
+
+    def test_douyin_slides_and_original_image_selection(self):
+        import io
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        canonical = "https://www.douyin.com/note/123"
+        note = "https://www.iesdouyin.com/share/note/123/"
+        cdn = "https://a.douyinpic.com/"
+        rows = [
+            {"originImage": {"urlList": [cdn + "original"]}, "displayImage": {"urlList": [cdn + "display"]},
+             "thumbnailImage": {"urlList": [cdn + "thumb"]}},
+            {"display_image": {"url_list": ["https://example.org/blocked"]}, "url_list": [cdn + "second"]},
+            {"displayImage": {"urlList": 123}, "thumbnail": {"url_list": [cdn + "small"]}},
+            {"displayImage": {"urlList": [cdn + "fourth"]}},
+        ]
+        detail = {"awemeId": "123", "imagePostInfo": {"images": rows}}
+        page = {"itemId": "123", "videoInfoRes": {"item_list": [detail]}}
+        router = {"loaderData": {"note_(id)/page": page}}
+        body = ("<script>window._ROUTER_DATA = " + json.dumps(router) + ";</script>").encode()
+        for cookie in (False, True):
+            client = Mock(dy_has_cookie=cookie)
+            client.urlopen.return_value = io.BytesIO(body)
+            with patch.object(levia_engine, "emit"):
+                info = levia_engine.dy_extract(client, canonical, SimpleNamespace(web=False, title=False))
+            client.urlopen.assert_called_once_with(canonical if cookie else note)
+            self.assertEqual(canonical, info["canonical"])
+            entries = info["entries"]
+            self.assertEqual(cdn + "thumb", entries[0]["preview"])
+            self.assertEqual([cdn + "original", cdn + "second", None, cdn + "fourth"],
+                             [r["formats"][0]["url"] if r["formats"] else None for r in entries])
+
     def test_douyin_encoded_page_keeps_original_positions(self):
         from urllib.parse import quote
         import json

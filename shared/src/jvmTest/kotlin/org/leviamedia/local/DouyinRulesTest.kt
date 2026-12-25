@@ -8,6 +8,11 @@ import kotlin.test.*
 
 class DouyinRulesTest {
     @Test fun links() {
+        assertEquals("https://www.douyin.com/note/123", WebLinks.shareText(
+            "分享 https://www.iesdouyin.com/share/slides/123/?from=share，复制"))
+        assertNull(WebLinks.parseOne("https://www.iesdouyin.com/share/slides/123/other"))
+        assertEquals("https://www.douyin.com/video/123",
+            WebLinks.parseOne("https://www.iesdouyin.com/share/video/123/")?.url)
         assertEquals("https://v.douyin.com/a_B/", WebLinks.shareText("分享 https://v.douyin.com/a_B/，复制"))
         assertEquals(Website.DOUYIN, WebLinks.parseOne("https://douyin.com/video/123?share=abc")?.website)
         for (path in listOf("user/a", "live/1", "collection/2", "video/1/other"))

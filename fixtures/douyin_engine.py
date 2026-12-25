@@ -28,7 +28,13 @@ def transport(self, request):
         levia_engine.start_trace(urllib.request.Request(url + "?token=sentinel"))
         levia_engine.finish_trace(status=200)
         return io.BytesIO(b"<html></html>")
-    if url == album:
+    if url == "https://www.iesdouyin.com/share/note/456/":
+        assert not request.headers.get("Cookie")
+        photos = [None, {"originImage": {"urlList": [cdn + "image?private=sentinel"]},
+                         "displayImage": {"urlList": [cdn + "error"]}}]
+        detail = {"awemeId": "456", "imagePostInfo": {"images": photos}}
+        data = ("<script>window._ROUTER_DATA = " + json.dumps(detail) + ";</script>").encode()
+    elif url == album:
         assert request.headers.get("Cookie") == "sample=sentinel"
         data = ("<script>window._ROUTER_DATA = " + json.dumps({"aweme_id": "123", "images": rows}) + ";</script>").encode()
     else:

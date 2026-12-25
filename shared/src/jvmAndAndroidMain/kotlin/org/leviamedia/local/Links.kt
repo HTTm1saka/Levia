@@ -58,7 +58,7 @@ object WebLinks : LinkNormalizer {
         ) return null
 
         val website = when {
-            host.belongsTo("douyin.com") -> Website.DOUYIN
+            host.belongsTo("douyin.com") || host == "www.iesdouyin.com" -> Website.DOUYIN
             host.belongsTo("bilibili.com") || host in biliShort -> Website.BILIBILI
             host.belongsTo("youtube.com") || host == "youtu.be" -> Website.YOUTUBE
             host.belongsTo("x.com") || host.belongsTo("twitter.com") -> Website.X
@@ -68,6 +68,7 @@ object WebLinks : LinkNormalizer {
         val supportedPath = when (website) {
             Website.DOUYIN -> uri.port == -1 && when (host) {
                 "v.douyin.com" -> shortPath.matches(uri.rawPath.orEmpty())
+                "www.iesdouyin.com" -> Regex("/share/(slides|note|video)/[0-9]{1,24}/?").matches(uri.rawPath.orEmpty())
                 "douyin.com", "www.douyin.com" -> Regex("/(video|note)/[0-9]{1,24}/?").matches(uri.rawPath.orEmpty())
                 else -> false
             }
@@ -87,6 +88,10 @@ object WebLinks : LinkNormalizer {
         }
         if (!supportedPath) return null
         val normalized = when {
+            host == "www.iesdouyin.com" -> {
+                val kind = if (path.startsWith("/share/video/")) "video" else "note"
+                "https://www.douyin.com/$kind/" + path.trimEnd('/').substringAfterLast('/')
+            }
             website == Website.DOUYIN -> "https://" + (if (host == "v.douyin.com") host else "www.douyin.com") + path.trimEnd('/') +
                 if (host == "v.douyin.com") "/" else ""
             host in biliShort && uri.port == -1 -> "https://$host" + uri.rawPath +

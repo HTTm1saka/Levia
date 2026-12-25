@@ -9,6 +9,14 @@
 3. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
 4. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
 
+## 0.2.3 · 抖音图集与安装包精简
+
+移动分享链接现在进入抖音图集流程。匿名读取公开 `/share/note/` 页面，用户选择使用凭据时读取标准作品页。图片来源优先级和字段见 [下载引擎](DOWNLOAD_ENGINE.md)。新增离线样本验证缺项保留、原图优先、文件名 `02.png` 和逐字节一致性。
+
+修复 `DY_WORK_MISSING`。早期测试包错误地用 `/share/slides/` 请求图集，该路径可返回 HTTP 200 但不含作品。保留 slides 输入兼容，内部请求统一走 note。使用授权短链和从新 APK 提取的脚本、yt-dlp 在 Windows 上匿名解析并下载 2 张 WebP，重新提取的条目 ID 均一致。首个区域节点出现连接超时后，改为优先选取同一对象的标准节点，复测两张都成功。未验证 Android 真机。
+
+使用 `-Pcompact -PleviaOutputBase=levia-023-stable` 构建。Android versionCode 17。Windows 仅打包 JNA 的 win32-x86-64 原生库，保留许可证和全部 Java 类。
+
 ## 0.2.2 · 2026-12-25
 
 [Levia v0.2.2](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.2) 统一双端命名。Android versionCode 16，调试签名与 0.2.1 一致，已禁用调试。Windows MSI 未签名，升级码与 0.2.1 一致。未实测真机覆盖安装及 Windows 安装升级。

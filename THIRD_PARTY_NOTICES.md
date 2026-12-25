@@ -19,7 +19,7 @@
 | Kotlin 2.4.21，Compose Multiplatform 1.12.2，Coroutines 1.11.0，Serialization JSON 1.11.0 | JetBrains，Maven Central，Apache-2.0，业务、UI 和状态序列化 | JDK 17 编译。Skiko、Skia、传递依赖的版权文件待整理 |
 | AGP 9.3.1，Activity Compose 1.11.0，Material3 1.5.0 | Google Maven，Apache-2.0，Android 构建、UI | min 31，compile/target 37 |
 | Gradle 9.6.0，WiX 3.11.2 | Gradle Wrapper 与 Compose 打包插件工具，Apache-2.0、MS-RL | 构建工具。JVM 分发方式及 JDK 许可待独立核查 |
-| Xerial SQLite JDBC 3.51.1.0，JNA Platform 5.17.0 | Maven Central，Apache-2.0，JNA 可选 Apache-2.0 或 LGPL，SQLite 公共领域 | SQLite 持久化及 Windows DPAPI、系统偏好读取。原生库及传递依赖另审 |
+| Xerial SQLite JDBC 3.51.1.0，JNA Platform 5.17.0 | Maven Central，Apache-2.0，JNA 可选 Apache-2.0 或 LGPL，SQLite 公共领域 | SQLite 持久化及 Windows DPAPI、系统偏好读取。Windows 包内的 JNA 5.17.0 仅保留 win32-x86-64 的 jnidispatch.dll，保留 Java 类与许可文件。原生库及传递依赖另审 |
 | [youtubedl-android](https://github.com/yausername/youtubedl-android/releases/tag/0.18.1) library、ffmpeg 0.18.1 | Maven Central 的 io.github.junkfood02.youtubedl-android，POM 声明 GPL-3.0 | AAR 内含 yt-dlp 2025.11.12、EJS、Python、QuickJS、FFmpeg 与 FFprobe。各原生库的具体构建参数、源码和许可须另审 |
 | [Python 3.13.11](https://www.python.org/ftp/python/3.13.11/)，[Node 24.19.0](https://nodejs.org/dist/v24.19.0/) | Windows x64，PSF-2.0、MIT 及随附第三方许可 | Windows 本地解释器和 JS 引擎。需补充各自的第三方声明及对应材料 |
 | [yt-dlp 2026.12.12](https://pypi.org/project/yt-dlp/2026.12.12/)，[yt-dlp-ejs 0.9.0](https://pypi.org/project/yt-dlp-ejs/0.9.0/) | PyPI wheel，元数据为 Unlicense 以及 Unlicense AND MIT AND ISC | 使用固定 wheel 与 Python 入口，无自动在线脚本更新 |

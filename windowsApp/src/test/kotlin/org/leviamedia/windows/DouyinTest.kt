@@ -95,7 +95,9 @@ class DouyinTest {
                 assertEquals(listOf(null, null, FailureCode.VERIFICATION), states.map { it.failure })
                 assertTrue(states.all { task -> task.requests.any {
                     it.stage == Stage.DOWNLOADING && it.transport == "http" && it.status == 200 && it.address == "-"
-                } })
+                } }, states.joinToString { task ->
+                    "${task.spec.options.mediaIndex}=" + task.requests.map { "${it.stage}/${it.transport}/${it.status}/redacted=${it.address == "-"}" }
+                })
                 assertEquals("01.png", states[0].artifacts.single().name)
                 assertEquals("03.mp4", states[1].artifacts.single().name)
                 assertEquals(-1L, Files.mismatch(image, Path.of(states.first().artifacts.single().location)))
@@ -104,6 +106,20 @@ class DouyinTest {
                 cookies.delete()
                 queue.retry(states.last().spec.id)
                 withTimeout(10000) { queue.states.first { it.first().failure == FailureCode.COOKIE_INVALID } }
+
+                workspace.input("分享 https://www.iesdouyin.com/share/slides/456/?from=share，复制")
+                workspace.configure()
+                val photos = withTimeout(30000) { workspace.panel.first { !it.loading } }
+                assertNull(photos.problem)
+                assertEquals(setOf(2), photos.selectable.keys)
+                workspace.selectPage()
+                workspace.submit()
+                val photo = withTimeout(30000) { queue.states.first { tasks ->
+                    tasks.size == 4 && tasks.first().stage in setOf(Stage.COMPLETED, Stage.FAILED)
+                }.first() }
+                assertEquals(Stage.COMPLETED, photo.stage)
+                assertEquals("02.png", photo.artifacts.single().name)
+                assertEquals(-1L, Files.mismatch(image, Path.of(photo.artifacts.single().location)))
             }
         } finally { work.toFile().deleteRecursively() }
         Unit
