@@ -204,15 +204,17 @@ class DeviceTest {
                 SystemClock.sleep(450)
                 assertEquals("drag=$distance", expected, header().centerY())
             }
-            swipe(-travel / 4, bottom)
+            swipe(-travel / 8, bottom)
+            swipe(-travel / 4, top)
+            swipe(travel / 8, top)
+            swipe(travel / 4, bottom)
             swipe(-travel * 2 / 5, top)
-            swipe(travel / 4, top)
             swipe(travel * 2 / 5, bottom)
             swipe(-travel, top)
             // Drag the list at its leading edge rather than the handle.
             val list = header().apply { offset(0, (90 * metrics.density).toInt()) }
-            swipe(travel / 4, top, list)
-            swipe(travel * 2 / 5, bottom, list)
+            swipe(travel / 8, top, list)
+            swipe(travel / 4, bottom, list)
         }
     }
 

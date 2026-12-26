@@ -16,6 +16,20 @@ enum class Label(val en: String, val zh: String) {
     COOKIE_DATE("Cookie updated", "Cookie 更新时间"), COOKIE_REMOVE("Delete Cookie", "删除 Cookie"),
     COOKIE_HINT("Paste Cookie header value", "粘贴 Cookie 请求头值"),
     BILI_COOKIE_HINT("Paste SESSDATA value or Cookie", "粘贴 SESSDATA 值或 Cookie"),
+    BILI_LOGIN("Sign in to Bilibili", "网页登录 B 站"),
+    BILI_RELOGIN("Sign in again", "重新登录 B 站"),
+    BILI_LOGIN_NOTE("Sign in on Bilibili’s page, then tap Save. Levia verifies and encrypts only the session Cookie (SESSDATA) on this device.",
+        "在 B 站官方页面登录后点「保存」。Levia 会验证登录状态，仅在本机加密保存登录凭据（SESSDATA）。"),
+    BILI_LOGIN_SAVE("Save", "保存"),
+    BILI_TERMS_OPEN("Open in browser", "在浏览器中查看"),
+    BILI_LOGIN_USE("Save and use for this video", "保存并用于本次解析"),
+    BILI_LOGIN_READY("Session saved on this device", "已在本机保存登录凭据"),
+    BILI_LOGIN_REMOVE("Remove local session", "清除本机登录凭据"),
+    BILI_LOGIN_MISSING("No valid session yet. Finish signing in, then try again.", "暂未检测到有效登录，请在网页完成登录后再点保存。"),
+    BILI_LOGIN_FAILED("Could not verify your session. Check your connection and try again.", "暂时无法验证登录，请检查网络后重试。"),
+    BILI_LOGIN_PAGE_ERROR("Could not open the login page. Check your network and Android System WebView, or import a Cookie manually.",
+        "无法打开登录页，请检查网络和 Android 系统 WebView，也可手动导入 Cookie。"),
+    BILI_LOGIN_SAVE_FAILED("Could not save the session on this device.", "无法在本机保存登录凭据。"),
     BILI_GUIDE("How to import", "导入教程"),
     BILI_GUIDE_TITLE("Import a Bilibili Cookie", "如何导入 B 站 Cookie"),
     BILI_GUIDE_CLOSE("Got it", "知道了"),
@@ -102,6 +116,9 @@ class Strings(private val chinese: Boolean) {
     operator fun get(label: Label) = if (chinese) label.zh else label.en
 
     fun biliCookieGuide(android: Boolean): List<Pair<String, String>> = buildList {
+        if (android) add(choose("Sign in on this phone", "直接用手机登录") to choose(
+            "Tap “Sign in to Bilibili”, sign in and save. The steps below are only for manual import.",
+            "点「网页登录 B 站」，在手机上完成登录后点保存即可。只有手动导入才需要下面的步骤。"))
         add(choose("1. Sign in on a computer", "1. 在电脑上登录 B 站") to choose(
             "Open www.bilibili.com in Chrome or Edge and sign in. Right-click the page and select Inspect, or press F12.",
             "用 Chrome 或 Edge 打开 www.bilibili.com，登录自己的账号。右键网页选「检查」，或按 F12。"))

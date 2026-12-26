@@ -218,8 +218,12 @@ private fun RecentSheet(
     BackHandler(fraction > 0f && !configuring) { settle(0f) }
 
     fun finishDrag() {
-        val threshold = 1f / 3f
-        val open = if (imeOpen) imeDrag >= threshold else if (expanded) fraction > 1f - threshold else fraction >= threshold
+        val threshold = 0.20f
+        val open = when {
+            imeOpen -> imeDrag >= threshold
+            expanded -> fraction > 1f - threshold
+            else -> fraction >= threshold
+        }
         imeDrag = 0f
         settle(if (open) 1f else 0f)
     }

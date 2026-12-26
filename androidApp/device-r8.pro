@@ -7,6 +7,8 @@
 -keep class org.leviamedia.android.AndroidTasks { *; }
 -keep class org.leviamedia.android.AndroidStorageKt { *; }
 -keep class org.leviamedia.android.AndroidProtection { *; }
+-keep class org.leviamedia.android.BiliLoginKt { *; }
+-keep class org.leviamedia.android.BiliLoginPage { *; }
 -keep class org.leviamedia.android.AndroidFiles { *; }
 -keep class org.leviamedia.android.MainActivity { *; }
 -keep class org.leviamedia.core.** { *; }

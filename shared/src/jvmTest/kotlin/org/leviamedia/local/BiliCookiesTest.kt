@@ -2,10 +2,36 @@
 package org.leviamedia.local
 
 import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
 import org.leviamedia.core.*
 import kotlin.test.*
 
 class BiliCookiesTest {
+    @Test fun webLoginValidatesBeforeReplacing() = runBlocking {
+        val path = Files.createTempFile("bili-web", ".dat")
+        val protection = object : DataProtection {
+            override fun encrypt(data: ByteArray) = data.reversedArray()
+            override fun decrypt(data: ByteArray) = data.reversedArray()
+        }
+        val vault = SiteCookies(Website.BILIBILI, path, protection)
+        try {
+            vault.replace("original", false)
+            for (bad in listOf(null, "", "unlabelled", "other=1", "SESSDATA=", "SESSDATA=a; SESSDATA=b",
+                    "SESSDATA=a\rb", "SESSDATA=" + "x".repeat(16376))) {
+                assertEquals(FailureCode.COOKIE_INVALID, assertFailsWith<LeviaException> {
+                    vault.saveBiliLogin(bad) { fail("Invalid login reached verification") }
+                }.code)
+            }
+            val header = "other=discard; SESSDATA=test%2C*81==; bili_jct=discard"
+            assertFailsWith<LeviaException> { vault.saveBiliLogin(header) { false } }
+            assertFailsWith<java.io.IOException> { vault.saveBiliLogin(header) { throw java.io.IOException() } }
+            assertFailsWith<IllegalArgumentException> { DouyinCookies(path, protection).saveBiliLogin(header) { true } }
+            assertEquals("SESSDATA=original", vault.header())
+            vault.saveBiliLogin(header) { it == "SESSDATA=test%2C*81==" }
+            assertEquals("SESSDATA=test%2C*81==", vault.header())
+        } finally { vault.delete() }
+    }
+
     @Test fun valueColumnAndHeadersHaveTheSameStoredForm() {
         val path = Files.createTempFile("bili-value", ".dat")
         val protection = object : DataProtection {

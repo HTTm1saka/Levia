@@ -1,5 +1,13 @@
 # Levia 内部集成记录
 
+## 2026-12-26 · Levia 0.2.6 Android 网页登录 B 站与最近下载手势
+
+- Windows x64、JDK 17.0.12，离线执行 `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 通过 39 项。执行 `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-026-stable :shared:jvmTest --rerun :shared:testAndroidHostTest --rerun :windowsApp:test --rerun :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 成功（4 分钟，107 个任务）：共享 JVM 39、Android 主机 18、Windows 15 项通过，无失败或跳过；Lint 0 错误、22 条警告。`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-026-stable/main/app` 启动退出通过。
+- 以 `-PdeviceSuite -PemulatorTest -PauthorizedSmoke` 构建测试包，在本次启动的只读 RavenApi31（API 31、x86_64）无窗口模拟器验证：`BiliLoginTest` 2 项通过，`DeviceTest` 18 项通过；`BiliLoginSmoke` 在 1080x2200 / 字体 1.0 下 2 项通过，在 900x1600 / 字体 1.3 下 `mobileForm` 通过。小屏高字体完整运行时，`agreementLinks` 第二次进入协议页后收到 B 站「验证码_哔哩哔哩」风控页而失败，未记为通过，也未绕过验证。联网 smoke 仅在 `-PauthorizedSmoke` 时编入，测试未输入账号或提交登录。
+- `Levia-0.2.6-arm64.apk`：21,660,825 字节，SHA-256 `c19d129022be5cf2d6f89719bd17127df771ce056658e4ad36f5d64716109204`。versionName 0.2.6、versionCode 20、minSdk 31、targetSdk 37，仅 arm64-v8a，已关闭调试；调试证书 SHA-256 `11631a4ec874076b45ce08dbd425c5b838fc6a4a2eb64000378d03d2d3cdbe56`，与 0.2.5 一致。相较 0.2.5 的 21,635,824 字节发布包增加 25,001 字节（约 0.12%）。
+- `Levia-0.2.6-windows-x64.msi`：118,275,247 字节，SHA-256 `f79e30abacb4c8cb915adaf127bf15a490a99aa680625e6cf24be153cef2b758`。ProductVersion 0.2.6，未签名，UpgradeCode `{1EC6ECA3-8140-3336-95D5-459DF2AC0A10}` 与 0.2.5 一致。APK 与 Windows 分发包的归档 CRC 通过，内置引擎脚本与源码逐字节一致；测试、校验和产物记录保存在 `build/release-026/`。
+- 未验证真实账号登录、短信/验证码、会员画质、Android 真机、Windows 实机安装或双端覆盖安装。登录流程的范围和回退见 [ADR 0009](adr/0009-android-bili-login.md)。
+
 ## 2026-12-26 · Levia 0.2.5 B 站可选授权与账号画质
 
 - 在 Windows x64、JDK 17 下离线构建。`./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 通过 39 项；`./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-025-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 成功，共享 JVM 38 项、Android 主机 18 项、Windows 15 项通过，无跳过；Lint 0 错误、22 条警告。`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-025-stable/main/app` 启动退出通过。

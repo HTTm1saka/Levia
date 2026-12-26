@@ -1,5 +1,13 @@
 # 测试与验收标准（R30=B）
 
+## Android 网页登录 B 站（0.2.6，2026-12-26）
+
+- Windows x64、JDK 17.0.12，离线执行 `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 通过 39 项。执行 `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-026-stable :shared:jvmTest --rerun :shared:testAndroidHostTest --rerun :windowsApp:test --rerun :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 成功：共享 JVM 39、Android 主机 18、Windows 15 项通过，无失败或跳过；Lint 0 错误、22 条警告。`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-026-stable/main/app` 启动退出通过。
+- 以 `-PdeviceSuite -PemulatorTest -PauthorizedSmoke` 构建独立测试包，在本次启动的只读 RavenApi31（API 31 x86_64）无窗口模拟器、1080x2200 / 字体 1.0 下运行：`BiliLoginTest` 2 项全部通过（仅允许三个 B 站 HTTPS 页面；真实 CookieManager 保持 HttpOnly 和域范围并清理临时 Cookie；模拟登录检查失败时保留旧凭据；仅加密保存 SESSDATA）。`BiliLoginSmoke` 2 项全部通过：匿名打开官方登录页，检查切换密码登录后协议区不遮挡登录控件，实际点按两份协议并确认内容可见、系统返回回到表单，以及「在浏览器中查看」把去掉查询和片段的官方地址交给系统浏览器并能返回应用。测试没有填写账号、请求验证码或提交登录。
+- 在 900x1600 / 字体 1.3 下，`BiliLoginSmoke#mobileForm` 通过；相同条件下完整运行 `BiliLoginSmoke` 时，`agreementLinks` 在第二次进入协议页后遇到 B 站「验证码_哔哩哔哩」风控页并失败，未将该项记为通过，也未尝试绕过验证。`BiliLoginSmoke` 仅在 `-PauthorizedSmoke` 时编入，联网结果不纳入离线回归门槛。`DeviceTest` 18 项全部通过，包括最近下载面板双向 20% 吸附、键盘 Insets，以及存储、加密、提取器和媒体回归。
+- 0.2.6 最终包：`Levia-0.2.6-arm64.apk` 21,660,825 字节，versionCode 20，仅 arm64-v8a、已关闭调试，调试签名与 0.2.5 一致；`Levia-0.2.6-windows-x64.msi` 118,275,247 字节，ProductVersion 0.2.6，未签名，UpgradeCode 与 0.2.5 一致。APK 和 Windows 分发包内引擎脚本均与源码逐字节一致。相比 0.2.5 的发布 APK 21,635,824 字节增加 25,001 字节（约 0.12%）。
+- 未验证真实账号登录、短信/验证码、会员画质、真机系统 WebView 或双端覆盖安装。详细构建记录见 [BUILD_STATUS](BUILD_STATUS.md) 和 [HANDOFF](HANDOFF.md)。
+
 ## B 站可选授权
 
 `BiliCookiesTest` 覆盖域、路径、有效期、字段过滤、重复值及删除。引擎测试用合成响应验证短链、重定向、封面及媒体节点的凭据隔离。Windows 的 `BiliCookieTest` 使用 `fixtures/bili_engine.py` 替换网络传输，真实子进程和内置提取器处理模拟的匿名 1080p 与授权 2160p 列表，下载的是仓库测试短片。此用例验证选择与传输，不证明真实账号能获得 4K。

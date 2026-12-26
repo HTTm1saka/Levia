@@ -3,6 +3,7 @@
 ## B 站可选授权（2026-12-26）
 
 - R35　用户确认增加 B 站 Cookie 导入，默认匿名，导入后可选择账号有权访问的最高画质。R09 的凭据例外现包括抖音和 B 站，详见 [ADR 0008](adr/0008-bili-cookie.md)。
+- R35.1　Android 支持直接在手机上登录 B 站，优先控制包体积，复用系统 WebView，保留手动导入。见 [ADR 0009](adr/0009-android-bili-login.md)。
 
 ## Levia 0.2.0-beta 增量范围
 

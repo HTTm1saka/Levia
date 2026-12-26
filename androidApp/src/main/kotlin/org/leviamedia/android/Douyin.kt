@@ -43,13 +43,24 @@ internal fun BiliIdentity(workspace: Workspace, panel: Panel, strings: Strings) 
     val saved = workspace.queue.cookies(Website.BILIBILI) ?: return
     val updated by saved.updated.collectAsState()
     val active = panel.options.useCookie
-    if (updated == null && !active) return
+    var login by remember(panel.selection) { mutableStateOf(false) }
+    if (login) BiliLoginDialog(saved, strings, useNow = true, dismiss = { login = false }) {
+        login = false
+        workspace.biliIdentity(true)
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Option(strings[Label.ANONYMOUS], !active, !panel.submitting) {
-            if (active) workspace.biliIdentity(false)
+        if (updated != null || active) {
+            Option(strings[Label.ANONYMOUS], !active, !panel.submitting) {
+                if (active) workspace.biliIdentity(false)
+            }
+            Option(strings[if (active) Label.USE_COOKIE else Label.BILI_COOKIE_BEST], active, updated != null && !panel.submitting) {
+                if (!active || panel.problem != null) workspace.biliIdentity(true)
+            }
         }
-        Option(strings[if (active) Label.USE_COOKIE else Label.BILI_COOKIE_BEST], active, updated != null && !panel.submitting) {
-            if (!active || panel.problem != null) workspace.biliIdentity(true)
+        if (updated == null || panel.problem == FailureCode.COOKIE_INVALID) {
+            TextButton({ login = true }, enabled = !panel.submitting && !panel.useDefaults) {
+                Text(strings[if (updated == null) Label.BILI_LOGIN else Label.BILI_RELOGIN])
+            }
         }
     }
 }
@@ -83,6 +94,7 @@ internal fun CookieSettings(workspace: Workspace, strings: Strings, site: Websit
     val scope = rememberCoroutineScope()
     var advanced by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
+    var login by remember { mutableStateOf(false) }
     var raw by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     fun change(block: () -> Unit) {
@@ -119,9 +131,30 @@ internal fun CookieSettings(workspace: Workspace, strings: Strings, site: Websit
                 }
             }
         }
-    } else if (updated != null || preset.useBiliCookie) {
-        Option(strings[Label.BILI_COOKIE_DEFAULT], preset.useBiliCookie) {
-            workspace.preset(site, preset.copy(useBiliCookie = !preset.useBiliCookie))
+    } else {
+        if (login) BiliLoginDialog(saved, strings, useNow = false, dismiss = { login = false }) {
+            login = false
+            error = false
+            raw = ""
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { login = true }) {
+                Text(strings[if (updated == null) Label.BILI_LOGIN else Label.BILI_RELOGIN])
+            }
+            if (updated != null) TextButton(onClick = {
+                raw = ""
+                if (preset.useBiliCookie) workspace.preset(site, preset.copy(useBiliCookie = false))
+                change { saved.delete() }
+            }) { Text(strings[Label.BILI_LOGIN_REMOVE]) }
+        }
+        if (updated != null) {
+            Text(strings[Label.BILI_LOGIN_READY], style = MaterialTheme.typography.bodyMedium)
+            Text(strings[Label.BILI_COOKIE_NOTE], style = MaterialTheme.typography.bodySmall)
+        }
+        if (updated != null || preset.useBiliCookie) {
+            Option(strings[Label.BILI_COOKIE_DEFAULT], preset.useBiliCookie) {
+                workspace.preset(site, preset.copy(useBiliCookie = !preset.useBiliCookie))
+            }
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +163,7 @@ internal fun CookieSettings(workspace: Workspace, strings: Strings, site: Websit
     }
     if (bili && guide) BiliCookieGuide(strings) { guide = false }
     if (advanced) {
-        if (bili) Text(strings[Label.BILI_COOKIE_NOTE])
+        if (bili && updated == null) Text(strings[Label.BILI_COOKIE_NOTE])
         Text(updated?.let { strings[Label.COOKIE_DATE] + " · " + java.util.Date(it) } ?: strings[Label.NO_COOKIE])
         OutlinedTextField(raw, { if (it.length <= 16384) raw = it else error = true },
             visualTransformation = PasswordVisualTransformation(), singleLine = true,
@@ -144,14 +177,13 @@ internal fun CookieSettings(workspace: Workspace, strings: Strings, site: Websit
             Option(strings[Label.IMPORT_FILE]) {
                 picker.launch(arrayOf("*/*"))
             }
-            Option(strings[Label.COOKIE_REMOVE], enabled = updated != null) {
+            if (!bili) Option(strings[Label.COOKIE_REMOVE], enabled = updated != null) {
                 raw = ""
-                if (bili && preset.useBiliCookie) workspace.preset(site, preset.copy(useBiliCookie = false))
                 change { saved.delete() }
             }
         }
-        if (error) Text(strings[Label.COOKIE_ERROR])
     }
+    if (error) Text(strings[Label.COOKIE_ERROR])
 }
 
 @Composable

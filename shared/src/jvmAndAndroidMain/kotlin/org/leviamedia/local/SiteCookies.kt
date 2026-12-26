@@ -3,6 +3,8 @@
 package org.leviamedia.local
 
 import java.nio.file.*
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.leviamedia.core.*
@@ -11,6 +13,20 @@ class SiteCookies(val site: Website, private val path: Path, private val protect
     init { require(site == Website.BILIBILI || site == Website.DOUYIN) }
     private val timestamp = MutableStateFlow(if (Files.isRegularFile(path)) Files.getLastModifiedTime(path).toMillis() else null)
     val updated = timestamp.asStateFlow()
+
+    // A WebView returns a Cookie header, never a bare DevTools value. Validate
+    // just the API-scoped session before replacing the user's previous login.
+    suspend fun saveBiliLogin(header: String?, verify: (String) -> Boolean) {
+        require(site == Website.BILIBILI)
+        val session = try {
+            parse("header\n" + requireNotNull(header))
+        } catch (_: IllegalArgumentException) {
+            throw LeviaException(FailureCode.COOKIE_INVALID)
+        }
+        if (!verify(session)) throw LeviaException(FailureCode.COOKIE_INVALID)
+        currentCoroutineContext().ensureActive()
+        replace(session, false)
+    }
 
     @Synchronized fun replace(value: String, netscape: Boolean) {
         require(value.length in 1..65536)
