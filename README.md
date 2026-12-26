@@ -6,25 +6,27 @@
 本地处理 · 无广告 · 零遥测 · 无需注册</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## 下载 Levia 0.2.8
+## 下载 Levia 1.0.0
+
+**Android 旧版用户请先备份，再卸载重装。** 1.0.0 启用正式签名，无法覆盖安装 0.2.8 及更早的调试签名版。请先将重要文件保存到应用目录之外，记下设置。卸载会清除应用私有数据，包括登录状态。
 
 | 系统 | 安装包 | 签名 |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-arm64.apk) | 调试证书签名，已关闭调试，版本码 22 |
-| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
+| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-arm64.apk) | 正式证书签名，版本码 23 |
+| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
 
-[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8)
+[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0)
 
-在「关于」页可手动检查更新。Android 签名不一致时无法覆盖安装，卸载会删除应用私有数据，请先备份。
+在「关于」页可手动检查更新。
 
-## 0.2.8 更新 · 抖音内置浏览器兜底
+## 抖音内置浏览器兜底
 
 当普通解析找不到无水印版本时，Levia 可以自动在内置浏览器中打开抖音公开分享页，检查播放器实际使用的视频源。即使网页播放的是带水印版本，Levia 也会在播放 ID 匹配且参数可验证时尝试同一视频的公开播放版。
 

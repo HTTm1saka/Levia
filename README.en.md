@@ -6,25 +6,27 @@
 Local processing · No ads · No telemetry · No account required</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## Download Levia 0.2.8
+## Download Levia 1.0.0
+
+**Android users upgrading from 0.2.8 or earlier must back up, uninstall, then reinstall.** The new release certificate prevents in-place updates from debug-signed builds. Save important files outside the app and note your settings first. Uninstalling clears private app data, including login sessions.
 
 | System | Installer | Signing |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-arm64.apk) | Debug certificate, debugging disabled, version code 22 |
-| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-windows-x64.msi) | Unsigned. Windows may display a security warning. |
+| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-arm64.apk) | Release certificate, version code 23 |
+| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-windows-x64.msi) | Unsigned. Windows may display a security warning. |
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0)
 
-Check for updates in About. Android blocks in-place upgrades if signatures differ. Back up your data before uninstalling, as this clears private app data.
+Check for updates in About.
 
-## What’s new in 0.2.8 · Douyin browser fallback
+## Douyin browser fallback
 
 When the standard lookup finds no watermark-free version, Levia can open the public Douyin share page in a built-in browser and check the stream the player uses. If the page plays a watermarked version, Levia also tries the public playback stream for the same video when the video ID matches and the parameters can be verified.
 

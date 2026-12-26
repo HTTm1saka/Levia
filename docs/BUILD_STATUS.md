@@ -268,3 +268,11 @@ R8 压缩测试 APK 时缺 Error Prone 编译期注解，补充 androidTestCompi
 ## 发布判断
 
 核心三站端到端验收缺 B 站及 YouTube 授权样本，Android 外网和分享仍缺实测。账号、附件、队列调度、组件管理、备份、文件管理、动效验收、安全和许可审核等仍有首发缺口。保留 REQUIREMENTS 的全部范围。继续内部开发，不能准备 1.0.0 或公开发布。恢复、校验和诊断取舍见 [ADR 0003](adr/0003-recovery.md)。
+
+## 2026-12-26 · 正式签名演练
+
+在 0.2.8 源码上运行 gradlew.bat --offline :androidApp:assembleRelease 和 scripts/Sign-Android.ps1 成功。apksigner verify --verbose --print-certs 通过，v3 单签名，证书与 RELEASE.md 一致。build/signed 内的 0.2.8 仅供演练，不替换线上同版本。未测试真机安装、离线密钥恢复或 Windows 签名（无受信任代码签名证书）。未发布。
+
+## 1.0.0 · 2026-12-26
+
+Android versionCode 23，assembleRelease 后使用 Sign-Android.ps1 正式签名。旧调试签名版需备份后卸载重装。Windows MSI 未签名，UpgradeCode 与 0.2.8 一致。运行 fixtures/test_engine.py（41 项）、离线 Gradle :shared:jvmTest、:shared:testAndroidHostTest、:windowsApp:test、:androidApp:lintRelease（0 错误，19 警告）、:androidApp:assembleRelease、:windowsApp:createDistributable、:windowsApp:packageMsi 及 scripts/Test-Windows.ps1 通过。双端引擎、浏览器组件和安装包元数据校验通过。日志位于 build/release-100。未进行真机安装或 Windows 覆盖安装测试。
