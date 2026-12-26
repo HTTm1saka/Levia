@@ -245,6 +245,14 @@ class EngineTests(unittest.TestCase):
         original = "https://aweme.snssdk.com/aweme/v1/playwm/?video_id=" + uri + "&ratio=720p&line=0"
         addr = {"uri": uri, "url_list": [original]}
         video = {"play_addr": addr}
+        label = "&logo_name=aweme_diversion_search"
+        labeled = original.replace("&ratio", label + "&ratio")
+        variants = levia_engine.dy_video({"play_addr": dict(addr, url_list=[labeled])}, True)
+        self.assertEqual([("MARKED", labeled), ("CLEAN", original.replace("playwm", "play"))],
+                         [(v["watermark"], v["url"]) for v in variants])
+        for bad in (labeled + label, labeled + "&signature=sentinel", original + "&logo_name=other",
+                    original + "&logo_name=", labeled.replace(uri, "different_video")):
+            self.assertIsNone(levia_engine.dy_public_playback(addr, bad))
         for bad in (original + "&signature=sentinel", original + "&video_id=other",
                     original.replace(uri, "another_video"), original.replace("snssdk.com", "example.org"),
                     original.replace("https:", "http:"), original.replace("playwm", "download")):

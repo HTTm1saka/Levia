@@ -1,5 +1,11 @@
 # 测试与验收标准（R30=B）
 
+## 抖音分享链接（0.2.7，2026-12-26）
+
+- 公开分享页的无签名播放地址仅额外识别单个 `logo_name=aweme_diversion_search`。原分享地址保持不变，派生播放地址移除此字段。离线测试覆盖重复值、空值、其他值、附带签名和播放 ID 不匹配。一个授权样本返回 576×768 的公开播放版，抽查五帧未见平台水印。未验证全部作品或真机下载。
+- DeepSeek Harness 执行 `build/release-027/build.ps1`（离线、`-Pcompact -PleviaOutputBase=levia-027-stable`）。Python 39、共享 JVM 39、Android 主机 18 项通过。Lint 0 错误、22 条警告。首次 Windows 15 项中 `StorageTest.batchRollbackRetryAndLogCleanupSurviveRestart` 第 77 行失败，合并构建返回 1。未修改源码或断言，单独运行 `./gradlew.bat --offline --console=plain --max-workers=2 -Pcompact -PleviaOutputBase=levia-027-stable :windowsApp:test --rerun` 后 15 项全部通过，首次失败原因未确定。
+- `./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-027-stable/main/app` 与本地 `build/release-027/verify.ps1` 通过。APK 与 Windows 分发目录中的引擎和源码一致。Android 版本码 21，调试证书与 0.2.6 一致，已关闭调试。Windows MSI 未签名，升级码不变。本轮未实测安装或覆盖升级。
+
 ## Android 网页登录 B 站（0.2.6，2026-12-26）
 
 - Windows x64、JDK 17.0.12，离线执行 `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 通过 39 项。执行 `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-026-stable :shared:jvmTest --rerun :shared:testAndroidHostTest --rerun :windowsApp:test --rerun :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 成功：共享 JVM 39、Android 主机 18、Windows 15 项通过，无失败或跳过；Lint 0 错误、22 条警告。`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-026-stable/main/app` 启动退出通过。

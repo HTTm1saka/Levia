@@ -856,7 +856,7 @@ def dy_id(value):
 
 def dy_public_playback(addr, url):
     # Only unsigned public share records bound to the same video.
-    from urllib.parse import parse_qs
+    from urllib.parse import parse_qs, urlencode
     if not url.startswith("https://aweme.snssdk.com/") or any(c.isspace() for c in url):
         return None
     parsed = urlsplit(url)
@@ -866,6 +866,11 @@ def dy_public_playback(addr, url):
             or not re.fullmatch(r"[a-zA-Z0-9_&=-]{1,256}", parsed.query)):
         return None
     fields = parse_qs(parsed.query, keep_blank_values=True)
+    # This share-page label belongs only to the original playwm rendition.
+    if "logo_name" in fields:
+        if fields.pop("logo_name") != ["aweme_diversion_search"]:
+            return None
+        parsed = parsed._replace(query=urlencode(fields, doseq=True))
     if (set(fields) - {"video_id", "ratio", "line"} or any(len(v) != 1 for v in fields.values())
             or fields.get("video_id") != [addr.get("uri")]
             or not re.fullmatch(r"[a-zA-Z0-9_-]{8,128}", addr.get("uri") or "")
