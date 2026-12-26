@@ -20,6 +20,8 @@ internal val taskJson = Json { ignoreUnknownKeys = true }
 interface TaskTable : Closeable {
     fun load(): List<String>
     fun save(id: String, data: String)
+    /** Write in iteration order. A failed batch must leave all rows unchanged. */
+    fun saveAll(records: Map<String, String>)
     fun remove(id: String)
 }
 
@@ -38,25 +40,35 @@ class TaskQueue(
     // Per-process opt-in. No stored credentials, raw URLs or network traces by default.
     val detailedLog = MutableStateFlow(false)
     val states: StateFlow<List<TaskState>> = mutable.asStateFlow()
-    private val inactive = setOf(Stage.PAUSED, Stage.COMPLETED, Stage.CANCELED, Stage.FAILED)
 
     init {
-        lookupLog?.restore(clock.now().instantMillis)
-        mutable.value = table.load().map {
+        val now = clock.now().instantMillis
+        lookupLog?.restore(now)
+        val changed = mutableListOf<TaskState>()
+        val rows = table.load().map {
             val loaded = taskJson.decodeFromString<TaskState>(it)
-            val now = clock.now().instantMillis
             val options = loaded.spec.options
             val settings = EngineSettings.parse(options.engine.preview())
             val old = loaded.copy(requests = Diagnostics.recentRequests(loaded.requests, now),
                 spec = loaded.spec.copy(options = options.copy(engine = settings)))
             val restored = if (old.retired && old.stage !in setOf(Stage.COMPLETED, Stage.CANCELED)) {
                 old.copy(stage = Stage.PAUSED, failure = FailureCode.REMOVED, progress = null)
-            } else if (old.stage in inactive) old.copy(events = Diagnostics.recent(old.events, now)) else {
+            } else if (!old.stage.isActive) old.copy(events = Diagnostics.recent(old.events, now)) else {
                 Diagnostics.append(old.copy(stage = Stage.PAUSED, failure = FailureCode.INTERRUPTED, progress = null,
                     revision = old.revision + 1), now, appBuild = appBuild)
             }
-            if (loaded != restored) table.save(restored.spec.id, Json.encodeToString(restored))
+            if (loaded != restored) changed.add(restored)
             restored
+        }
+        persist(changed)
+        mutable.value = rows
+    }
+
+    private fun persist(rows: List<TaskState>) {
+        when (rows.size) {
+            0 -> return
+            1 -> table.save(rows.first().spec.id, Json.encodeToString(rows.first()))
+            else -> table.saveAll(rows.associate { it.spec.id to Json.encodeToString(it) })
         }
     }
 
@@ -65,10 +77,6 @@ class TaskQueue(
 
     val cookies get() = pipeline.cookies
     suspend fun thumbnail(url: String) = pipeline.thumbnail(url)
-    suspend fun reserveAlbum() = withContext(Dispatchers.IO) {
-        val created = clock.now()
-        created to pipeline.reserveAlbum(created.localFileBase)
-    }
 
     suspend fun cover(task: TaskSpec) = withContext(Dispatchers.IO) { pipeline.cover(task) }
 
@@ -79,15 +87,7 @@ class TaskQueue(
         if (session == null) prepared?.abandon()
         val task = TaskSpec(session?.id ?: UUID.randomUUID().toString(), link, created ?: clock.now(), options)
         try {
-            withContext(Dispatchers.IO) {
-                synchronized(this@TaskQueue) {
-                    val requests = if (session != null && detailedLog.value) previewRequests else emptyList()
-                    val initial = Diagnostics.append(TaskState(task, requests = requests), task.created.instantMillis, appBuild = appBuild)
-                    table.save(task.id, Json.encodeToString(initial))
-                    mutable.value = listOf(initial) + mutable.value
-                    launchTask(task, prepared = session)
-                }
-            }
+            withContext(Dispatchers.IO) { enqueue(listOf(task), session, previewRequests) }
         } catch (error: Exception) {
             if (session != null && states.value.none { it.spec.id == task.id }) {
                 session.stop()
@@ -96,6 +96,34 @@ class TaskQueue(
             throw error
         }
         return task.id
+    }
+
+    internal suspend fun submitBatch(items: List<Pair<SourceLink, DownloadOptions>>, album: Boolean = false) = withContext(Dispatchers.IO) {
+        require(items.isNotEmpty())
+        val created = if (album) clock.now() else null
+        created?.let { pipeline.reserveAlbum(it.localFileBase) }.use { reservation ->
+            val tasks = items.map { (link, options) ->
+                TaskSpec(UUID.randomUUID().toString(), link, created ?: clock.now(),
+                    options.copy(albumDirectory = reservation?.name))
+            }
+            ensureActive()
+            enqueue(tasks, reservation = reservation)
+        }
+    }
+
+    private fun enqueue(tasks: List<TaskSpec>, session: PreparedDownload? = null,
+                        previewRequests: List<RequestTrace> = emptyList(), reservation: AlbumReservation? = null) {
+        synchronized(this) {
+            val requests = if (session != null && detailedLog.value) previewRequests else emptyList()
+            val rows = tasks.map { task ->
+                Diagnostics.append(TaskState(task, requests = requests), task.created.instantMillis, appBuild = appBuild)
+            }
+            // Commit in selection order, then mirror load()'s newest-first ordering in one emission.
+            persist(rows)
+            reservation?.commit()
+            mutable.value = rows.asReversed() + mutable.value
+            for (task in tasks) launchTask(task, prepared = session)
+        }
     }
 
     val lookupFailures get() = lookupLog?.entries.orEmpty()
@@ -111,10 +139,14 @@ class TaskQueue(
     suspend fun clearEvents() = withContext(Dispatchers.IO) {
         synchronized(this@TaskQueue) {
             lookupLog?.clear()
-            for (state in mutable.value) {
-                if (state.events.isNotEmpty() || state.requests.isNotEmpty())
-                    update(state.spec.id) { it.copy(events = emptyList(), requests = emptyList()) }
+            val changed = mutableListOf<TaskState>()
+            val rows = mutable.value.map { state ->
+                if (state.events.isEmpty() && state.requests.isEmpty()) state
+                else state.copy(events = emptyList(), requests = emptyList(), revision = state.revision + 1)
+                    .also { changed.add(it) }
             }
+            persist(changed)
+            if (changed.isNotEmpty()) mutable.value = rows
         }
     }
 

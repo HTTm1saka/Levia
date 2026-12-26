@@ -1,5 +1,22 @@
 # Levia 内部集成记录
 
+## 2026-12-26 · Levia 0.2.4 图集入队失败清理
+
+- Windows x64、JDK 17。使用 `./gradlew.bat --offline --console=plain --max-workers=4 -PdeviceSuite -PemulatorTest :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :windowsApp:test --tests "*DouyinTest"`，Windows 3 项通过。模拟第二行插入失败，确认数据库和队列无残留、空目录已撤销，随后在同一分钟重试并使用原名。另验证保留已有目录、用户文件和切换路径后的同名目录。
+- Android 12 API 31 x86_64 只读模拟器运行下方列出的 3 项设备测试，全部通过。目录预留用例检查未提交的占位文件已删除、立即重试可复用原名、已提交的占位跨实例保留。
+- 首次打包所用的 Gradle 后台进程退出。重试使用独立进程。运行 `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 通过 37 项，运行 `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-024-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 成功。共享 JVM 34 项、Android 主机 16 项、Windows 14 项通过，无跳过。Lint 0 错误、22 条警告。
+- `./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-024-stable/main/app` 通过。APK 的 versionCode 为 18，已关闭调试，调试证书与 0.2.3 一致。MSI 未签名，升级码与 0.2.3 一致。未测试强制终止、外部设备断开或系统拒绝删除的情况。未执行 ARM64 真机和双端覆盖安装测试。
+
+## 2026-12-26 · 批量入队和后台进度
+
+以 `1a05e8f` 为基线，在 Windows x64 使用 JDK 17 和本机 DSH 执行离线测试。版本号保持 0.2.3，未发布。
+
+- Gradle 前缀为 `./gradlew.bat --offline --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=queue-check`。先执行 `:windowsApp:test --tests "*StorageTest" --tests "*DouyinTest"`，11 项通过。SQLite 触发器令第二条写入失败时，队列和数据库都没有残留任务。重试、加密、清理日志和恢复顺序通过。
+- 执行 `:shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable --continue`，共享 JVM 34 项、Android 主机 16 项、Windows 13 项通过，无跳过。另运行 `./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/queue-check/main/app`，启动和退出通过。
+- Android 改用已有的 KTX 事务扩展后，运行 `./gradlew.bat --offline --console=plain --max-workers=4 -PdeviceSuite -PemulatorTest :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest`。在 API 31 x86_64 只读模拟器上用 `adb -s emulator-5584 shell am instrument -w -e class <测试列表> org.ravenmedia.android.integration.test/androidx.test.runner.AndroidJUnitRunner` 执行 `org.leviamedia.android.DeviceTest` 的 `batchRollbackKeepsExistingRowsAndOrder`、`albumSelectionAndAboutScreen`、`douyinProtectionAndReservations`，3 项通过。
+- 最后使用上述精简构建前缀重新执行 `:androidApp:lintDebug :androidApp:assembleDebug`，Lint 0 错误、22 条警告。核对调试包的应用 ID 为 `org.ravenmedia.android`，原生库仅含 `arm64-v8a`。
+- 测试使用本地样本。未在 ARM64 真机上验证系统通知，未手动验证 Windows 托盘，未测量网络吞吐。事务范围和图集目录预留限制见[任务调度](TASK_SCHEDULER.md)。
+
 ## 2026-12-25 · Levia 命名整理
 
 - `./.raven-dev/python/python.exe -B fixtures/test_engine.py` 通过 35 项。Gradle 的 `:shared:jvmTest :shared:testAndroidHostTest :windowsApp:test` 分别通过 33、15、12 项。

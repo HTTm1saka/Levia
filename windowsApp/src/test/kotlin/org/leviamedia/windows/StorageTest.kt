@@ -44,6 +44,55 @@ class StorageTest {
     }
     private val link = SourceLink("https://example.org/sample", Website.OTHER)
 
+    @Test fun batchRollbackRetryAndLogCleanupSurviveRestart() = runBlocking {
+        val root = Files.createTempDirectory("levia-batch")
+        try {
+            val db = root.resolve("queue.db")
+            val work = Files.createDirectory(root.resolve("work"))
+            val source = Files.writeString(root.resolve("input"), "fixture")
+            val pipeline = Pipeline(work, fixture(root, source, wait = true), WindowsFiles { root.resolve("out") })
+            fun open() = TaskQueue(ProtectedTasks(WindowsTasks(db), WindowsProtection), pipeline, 1)
+            fun execute(sql: String) = java.sql.DriverManager.getConnection("jdbc:sqlite:$db").use { connection ->
+                connection.createStatement().use { it.execute(sql) }
+            }
+            val links = (1..3).map { "https://example.org/sample/$it" }
+            open().use { queue ->
+                val workspace = Workspace(this, queue)
+                workspace.input(links.joinToString("\n"))
+                execute("""CREATE TRIGGER reject_second BEFORE INSERT ON tasks
+                    WHEN (SELECT COUNT(*) FROM tasks) = 1 BEGIN SELECT RAISE(ABORT, 'fixture'); END""")
+                workspace.submit()
+                val failed = withTimeout(10000) { workspace.panel.first { !it.submitting } }
+                assertEquals(FailureCode.STORAGE, failed.problem)
+                assertTrue(queue.states.value.isEmpty())
+                WindowsTasks(db).use { assertTrue(it.load().isEmpty()) }
+                assertTrue(work.toFile().listFiles()!!.isEmpty())
+
+                execute("DROP TRIGGER reject_second")
+                workspace.submit()
+                withTimeout(10000) { workspace.panel.first { !it.submitting } }
+                assertEquals(links.reversed(), queue.states.value.map { it.spec.source.url })
+                for (state in queue.states.value) queue.stop(state.spec.id, true)
+                val before = queue.states.value
+                assertTrue(before.all { it.events.isNotEmpty() && it.stage == Stage.CANCELED })
+                queue.clearEvents()
+                val cleared = queue.states.value
+                assertEquals(before.map { it.copy(events = emptyList(), revision = it.revision + 1) }, cleared)
+                queue.clearEvents()
+                assertEquals(cleared, queue.states.value)
+            }
+            WindowsTasks(db).use { table ->
+                assertTrue(table.load().all { it.startsWith("v1:") && "example.org" !in it })
+            }
+            open().use { queue ->
+                assertEquals(links.reversed(), queue.states.value.map { it.spec.source.url })
+                assertTrue(queue.states.value.all { it.events.isEmpty() && it.stage == Stage.CANCELED })
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun mixedAudioWaitsAndPublishesSubtitleOnlyAfterConsent() = runBlocking {
         val root = Files.createTempDirectory("levia-consent")
         try {
@@ -121,12 +170,12 @@ class StorageTest {
     @Test fun taskbarOnlyShowsKnownProgressForOneTransfer() {
         val task = TaskState(TaskSpec(java.util.UUID.randomUUID().toString(), SourceLink("clip.mp4", Website.LOCAL),
             TaskCreation(0, "UTC", "197001010000"), DownloadOptions()), Stage.DOWNLOADING, Progress(125, 500))
-        assertEquals(25, listOf(task).shellProgress().value)
-        assertEquals(java.awt.Taskbar.State.OFF, listOf(task.copy(stage = Stage.COMPLETED)).shellProgress().state)
+        assertEquals(25, listOf(task).queueActivity().shellProgress().value)
+        assertEquals(java.awt.Taskbar.State.OFF, listOf(task.copy(stage = Stage.COMPLETED)).queueActivity().shellProgress().state)
         for (tasks in listOf(listOf(task, task), listOf(task.copy(stage = Stage.CONVERTING)),
             listOf(task.copy(progress = Progress(125))))) {
-            assertEquals(java.awt.Taskbar.State.INDETERMINATE, tasks.shellProgress().state)
-            assertNull(tasks.shellProgress().value)
+            assertEquals(java.awt.Taskbar.State.INDETERMINATE, tasks.queueActivity().shellProgress().state)
+            assertNull(tasks.queueActivity().shellProgress().value)
         }
     }
 

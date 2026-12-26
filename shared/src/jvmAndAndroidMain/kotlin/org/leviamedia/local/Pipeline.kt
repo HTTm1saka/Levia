@@ -28,7 +28,7 @@ enum class FileCheck(val label: Label) {
 
 interface Publisher {
     fun forTask(task: TaskSpec): Publisher = this
-    fun reserveAlbum(date: String): String = throw LeviaException(FailureCode.STORAGE)
+    fun reserveAlbum(date: String): AlbumReservation = throw LeviaException(FailureCode.STORAGE)
 
     fun open(artifact: Artifact): java.io.InputStream
 

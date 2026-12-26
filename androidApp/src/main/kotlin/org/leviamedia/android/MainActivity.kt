@@ -152,8 +152,9 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
     val context = LocalContext.current
     val navigation = listOf(Label.HOME, Label.TASKS, Label.HISTORY)
     BackHandler(panel.page != Label.HOME) { workspace.navigate(if (panel.page == Label.ABOUT) Label.SETTINGS else Label.HOME) }
-    LaunchedEffect(tasks.any { it.stage !in setOf(Stage.PAUSED, Stage.CANCELED, Stage.COMPLETED, Stage.FAILED) }) {
-        if (tasks.any { it.stage !in setOf(Stage.PAUSED, Stage.CANCELED, Stage.COMPLETED, Stage.FAILED) }) {
+    val active = tasks.any { it.stage.isActive }
+    LaunchedEffect(active) {
+        if (active) {
             runCatching { context.startForegroundService(Intent(context, TransferService::class.java)) }
                 .onFailure { workspace.problem(FailureCode.INTERRUPTED) }
         }

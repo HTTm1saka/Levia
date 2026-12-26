@@ -46,6 +46,32 @@ class DouyinTest {
         } finally { work.toFile().deleteRecursively() }
     }
 
+    @Test fun rollbackKeepsExistingAndPopulatedFoldersAndUsesOriginalDestination() {
+        val root = Files.createTempDirectory("levia-claim")
+        try {
+            val date = "202612201145"
+            var destination = root
+            val publisher = WindowsFiles { destination }
+            publisher.reserveAlbum(date).use { it.commit() }
+            val folder = root.resolve("Douyin")
+            publisher.reserveAlbum(date).use { reservation ->
+                assertEquals("${date}_01", reservation.name)
+                Files.writeString(folder.resolve(reservation.name).resolve("user.txt"), "keep")
+            }
+            publisher.reserveAlbum(date).use { reservation ->
+                assertEquals("${date}_02", reservation.name)
+                destination = root.resolve("new")
+                Files.createDirectories(destination.resolve("Douyin").resolve(reservation.name))
+            }
+            assertTrue(Files.isDirectory(folder.resolve(date)))
+            assertEquals("keep", Files.readString(folder.resolve("${date}_01/user.txt")))
+            assertFalse(Files.exists(folder.resolve("${date}_02")))
+            assertTrue(Files.isDirectory(destination.resolve("Douyin/${date}_02")))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun mixedAlbum() = runBlocking {
         val work = Files.createTempDirectory("levia-album")
         try {
@@ -56,7 +82,9 @@ class DouyinTest {
                     "SystemRoot" to System.getenv("SystemRoot"), "LEVIA_TEST_ENGINE" to work.toString(),
                     "TEST_IMAGE" to image.toString(), "TEST_CLIP" to project.resolve("fixtures/media/sound.mp4").toString())))
             val publisher = WindowsFiles { work }
-            val names = (1..12).map { async(Dispatchers.IO) { publisher.reserveAlbum("202612201145") } }.awaitAll()
+            val names = (1..12).map { async(Dispatchers.IO) {
+                publisher.reserveAlbum("202612201145").use { it.commit(); it.name }
+            } }.awaitAll()
             assertEquals(12, names.distinct().size)
             assertTrue("202612201145_11" in names)
             val path = work.resolve("cookie")
@@ -64,8 +92,11 @@ class DouyinTest {
             cookies.replace("sample=sentinel", false)
             assertFalse("sentinel" in Files.readAllBytes(path).decodeToString())
             val pipeline = Pipeline(work, tools, publisher, cookies)
-            val table = WindowsTasks(work.resolve("queue.db"))
-            TaskQueue(table, pipeline, 2).use { queue ->
+            val db = work.resolve("queue.db")
+            val table = WindowsTasks(db)
+            val date = "202612201146"
+            val clock = TaskClock { DeviceClock().now().copy(localFileBase = date) }
+            TaskQueue(table, pipeline, 2, clock).use { queue ->
                 val workspace = Workspace(this, queue)
                 queue.detailedLog.value = true
                 workspace.input("https://www.douyin.com/video/321")
@@ -86,12 +117,25 @@ class DouyinTest {
                 workspace.selectPage()
                 assertTrue(workspace.panel.value.selected.isEmpty())
                 workspace.selectPage()
+                java.sql.DriverManager.getConnection("jdbc:sqlite:$db").use { connection ->
+                    connection.createStatement().use { sql ->
+                        sql.execute("""CREATE TRIGGER reject_second BEFORE INSERT ON tasks
+                            WHEN (SELECT COUNT(*) FROM tasks) = 1 BEGIN SELECT RAISE(ABORT, 'fixture'); END""")
+                        workspace.submit()
+                        val failed = withTimeout(10000) { workspace.panel.first { !it.submitting } }
+                        assertEquals(FailureCode.STORAGE, failed.problem)
+                        assertTrue(queue.states.value.isEmpty())
+                        assertTrue(table.load().isEmpty())
+                        assertFalse(Files.exists(work.resolve("Douyin/$date")))
+                        sql.execute("DROP TRIGGER reject_second")
+                    }
+                }
                 workspace.submit()
                 val states = withTimeout(60000) { queue.states.first { rows ->
                     rows.size == 3 && rows.all { it.stage == Stage.COMPLETED || it.stage == Stage.FAILED }
                 } }.reversed()
                 assertEquals(listOf(1, 3, 4), states.map { it.spec.options.mediaIndex })
-                assertEquals(1, states.map { it.spec.options.albumDirectory }.distinct().size)
+                assertEquals(listOf(date), states.map { it.spec.options.albumDirectory }.distinct())
                 assertEquals(listOf(null, null, FailureCode.VERIFICATION), states.map { it.failure })
                 assertTrue(states.all { task -> task.requests.any {
                     it.stage == Stage.DOWNLOADING && it.transport == "http" && it.status == 200 && it.address == "-"

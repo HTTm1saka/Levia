@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.3"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.4"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Tech Stack">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/Levia-0.2.3-arm64.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/Levia-0.2.3-windows-x64.msi"><b>下载 Windows MSI · 118.2 MB</b></a><br><br>
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-arm64.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-windows-x64.msi"><b>下载 Windows MSI · 118.3 MB</b></a><br><br>
   <a href="#gif">动图示例</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-功能速览">功能速览</a> ·
@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <sub>0.2.3 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
+  <sub>0.2.4 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
 </p>
 
 <a id="gif"></a>
@@ -71,7 +71,13 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ---
 
-## 0.2.3 · 抖音图集下载
+## 0.2.4 · 批量下载与图集重试
+
+- 图集、分 P 和普通多链接按批入队。写入失败时整批回滚，重试不会重复添加前几项。
+- 抖音图集入队失败时自动撤销本次目录预留。Windows 仅清理本次创建的空图集目录，Android 释放私有占位文件。已有文件和已入队任务的目录不受影响。
+- Android 通知和 Windows 托盘优先显示正在下载的任务。批量入队、启动恢复和清空任务日志时减少重复写入与界面刷新。
+
+### 抖音图集下载
 
 - 可粘贴抖音图文分享文案、短链或移动分享链接。修复部分图集提示找不到作品的问题。
 - 下载图片时优先使用同一图片的常规节点，减少区域节点连接超时。图片不重新编码，按作品中的位置编号。单张失败时可手动重试。
@@ -99,16 +105,16 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ## 📦 快速获取与本地构建
 
-### 下载安装包 · v0.2.3
+### 下载安装包 · v0.2.4
 
 | 平台 | 直接下载 | 签名 |
 | --- | --- | --- |
-| Android 12 及以上 · ARM64 | [APK（21.63 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/Levia-0.2.3-arm64.apk) | Android 调试签名 |
-| Windows 10 22H2 及以上 · x64 | [MSI（118.24 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/Levia-0.2.3-windows-x64.msi) | 未签名 |
+| Android 12 及以上 · ARM64 | [APK（21.63 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-arm64.apk) | Android 调试签名 |
+| Windows 10 22H2 及以上 · x64 | [MSI（118.25 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-windows-x64.msi) | 未签名 |
 
-可在「关于」页检查更新，或使用上方链接手动下载。安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
+可在「关于」页检查更新，或使用上方链接手动下载。安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
 
-[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.3)
+[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.4)
 
 ### 从源码构建
 
@@ -173,7 +179,13 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 
 ## English
 
-### What's new in 0.2.3
+### What's new in 0.2.4
+
+Levia saves each confirmed batch of album items, playlist entries or ordinary links in one transaction. If saving fails, retrying no longer duplicates earlier entries. Windows removes the empty album folder created for that submission. Android releases the private name reservation. Existing files and committed downloads stay intact.
+
+Android notifications and the Windows tray now prioritize active downloads over waiting items. Batch submission, startup recovery and log cleanup require fewer writes and UI updates.
+
+### Douyin photo posts
 
 Douyin photo posts now resolve through the mobile note page. When available, Levia selects a standard CDN address for the same image to reduce connection timeouts. Images keep their positions and are saved without re-encoding. You can retry individual failed items. The Windows installer drops unused JNA binaries and documentation images.
 
@@ -191,12 +203,12 @@ Share an X (Twitter) post to Levia on Android or paste the link on Windows. When
 
 No ads, telemetry or clipboard monitoring. Use only media you have permission to download.
 
-### Download v0.2.3
+### Download v0.2.4
 
-- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/Levia-0.2.3-arm64.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
-- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/Levia-0.2.3-windows-x64.msi) — unsigned. Windows may display a security warning.
+- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-arm64.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
+- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-windows-x64.msi) — unsigned. Windows may display a security warning.
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.3/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.3)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.4)
 
 ### Build locally
 

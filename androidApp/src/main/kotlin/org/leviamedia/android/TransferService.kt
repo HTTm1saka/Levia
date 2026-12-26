@@ -7,13 +7,13 @@ import android.content.Intent
 import android.os.IBinder
 import java.util.Locale
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.leviamedia.core.*
 
 class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observer: Job? = null
-    private val active = setOf(Stage.QUEUED, Stage.RESOLVING, Stage.READY, Stage.DOWNLOADING,
-        Stage.MERGING, Stage.CONVERTING, Stage.FINALIZING, Stage.RETRY_WAIT)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -29,14 +29,12 @@ class TransferService : Service() {
         observer?.cancel()
         observer = scope.launch {
             val queue = (application as LeviaApplication).queue.await()
-            queue.states.collect { tasks ->
-                val state = tasks.firstOrNull { it.stage in active }
+            queue.states.map { it.queueActivity() }.distinctUntilChanged().collect { state ->
                 if (state == null) {
                     stopSelf(startId)
                 } else {
-                    val progress = state.progress?.fraction
                     notification.setContentText(strings.stage(state.stage))
-                        .setProgress(100, progress?.let { (it * 100).toInt() } ?: 0, progress == null)
+                        .setProgress(100, state.percent ?: 0, state.percent == null)
                     manager.notify(10, notification.build())
                 }
             }
@@ -47,7 +45,7 @@ class TransferService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         scope.launch {
             val queue = (application as LeviaApplication).queue.await()
-            queue.states.value.filter { it.stage in active }.forEach { queue.stop(it.spec.id, false) }
+            queue.states.value.filter { it.stage.isActive }.forEach { queue.stop(it.spec.id, false) }
             stopSelf()
         }
     }

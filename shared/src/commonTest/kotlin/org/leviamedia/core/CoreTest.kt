@@ -17,6 +17,21 @@ class CoreTest {
     )
 
     @Test
+    fun queueShowsTheTransferAheadOfNewerWaitingRows() {
+        val waiting = TaskState(task)
+        val downloading = waiting.copy(stage = Stage.DOWNLOADING, progress = Progress(125, 500))
+        val saving = downloading.copy(stage = Stage.FINALIZING)
+        val history = listOf(Stage.COMPLETED, Stage.PAUSED, Stage.FAILED, Stage.CANCELED).map { waiting.copy(stage = it) }
+        assertNull(history.queueActivity())
+        assertEquals(QueueActivity(Stage.QUEUED, null, false), listOf(waiting).queueActivity())
+        assertEquals(QueueActivity(Stage.FINALIZING, null, true), listOf(waiting, saving).queueActivity())
+        assertEquals(QueueActivity(Stage.DOWNLOADING, 25, true), listOf(waiting, saving, downloading).queueActivity())
+        assertEquals(QueueActivity(Stage.DOWNLOADING, 25, false), (history + downloading).queueActivity())
+        assertEquals(QueueActivity(Stage.DOWNLOADING, null, false),
+            listOf(downloading.copy(progress = Progress(125))).queueActivity())
+    }
+
+    @Test
     fun xNameIgnoresTitleAndRemainsStableAcrossRetries() {
         val name = OutputNames.base(task, ("正文 🎥..\\\n").repeat(400))
         assertEquals("197001010800.gif", OutputNames.candidate(name, "gif", 0))

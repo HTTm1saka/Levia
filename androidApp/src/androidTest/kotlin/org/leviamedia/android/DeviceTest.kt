@@ -3,6 +3,9 @@
 package org.leviamedia.android
 
 import android.content.Intent
+import android.content.ContextWrapper
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
@@ -27,6 +30,28 @@ import org.leviamedia.local.*
 class DeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test fun batchRollbackKeepsExistingRowsAndOrder() {
+        val db = SQLiteDatabase.create(null)
+        val isolated = object : ContextWrapper(context) {
+            override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?) = db
+        }
+        AndroidTasks(isolated).use { table ->
+            table.save("first", "original")
+            db.execSQL("""CREATE TRIGGER reject_last BEFORE INSERT ON tasks
+                WHEN NEW.id = 'last' BEGIN SELECT RAISE(ABORT, 'fixture'); END""")
+            val batch = linkedMapOf("first" to "updated", "next" to "second", "last" to "third")
+            try {
+                table.saveAll(batch)
+                fail("Expected the final row to fail")
+            } catch (_: SQLiteException) {
+                assertEquals(listOf("original"), table.load())
+            }
+            db.execSQL("DROP TRIGGER reject_last")
+            table.saveAll(batch)
+            assertEquals(listOf("third", "second", "updated"), table.load())
+        }
+    }
 
     @Test fun existingLauncherAndShareTargetsResolveToMainActivity() {
         val manager = context.packageManager
@@ -429,8 +454,22 @@ class DeviceTest {
             cookies.delete()
             assertFalse(Files.exists(file))
             val publisher = AndroidFiles(context.contentResolver, dir)
-            assertEquals("200001010001", publisher.reserveAlbum("200001010001"))
-            assertEquals("200001010001_01", AndroidFiles(context.contentResolver, dir).reserveAlbum("200001010001"))
+            val date = "200001010001"
+            val claim = dir.resolve("album-claims").resolve(date)
+            publisher.reserveAlbum(date).use {
+                assertEquals(date, it.name)
+                assertTrue(Files.exists(claim))
+            }
+            assertFalse(Files.exists(claim))
+            publisher.reserveAlbum(date).use {
+                assertEquals(date, it.name)
+                it.commit()
+            }
+            AndroidFiles(context.contentResolver, dir).reserveAlbum(date).use {
+                assertEquals("${date}_01", it.name)
+            }
+            assertTrue(Files.exists(claim))
+            assertFalse(Files.exists(claim.resolveSibling("${date}_01")))
         } finally { dir.toFile().deleteRecursively() }
     }
 

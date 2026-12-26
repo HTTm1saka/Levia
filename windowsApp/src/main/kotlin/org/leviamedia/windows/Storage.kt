@@ -17,6 +17,7 @@ object WindowsProtection : DataProtection {
 
 class WindowsTasks(path: Path) : TaskTable {
     private val db = DriverManager.getConnection("jdbc:sqlite:$path")
+    private val upsert = "INSERT INTO tasks(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data"
 
     init {
         db.createStatement().use {
@@ -32,10 +33,30 @@ class WindowsTasks(path: Path) : TaskTable {
     }
 
     override fun save(id: String, data: String) {
-        db.prepareStatement("INSERT INTO tasks(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data").use {
+        db.prepareStatement(upsert).use {
             it.setString(1, id)
             it.setString(2, data)
             it.executeUpdate()
+        }
+    }
+
+    override fun saveAll(records: Map<String, String>) {
+        if (records.isEmpty()) return
+        db.autoCommit = false
+        try {
+            db.prepareStatement(upsert).use { statement ->
+                for ((id, data) in records) {
+                    statement.setString(1, id)
+                    statement.setString(2, data)
+                    statement.executeUpdate()
+                }
+            }
+            db.commit()
+        } catch (error: Throwable) {
+            db.rollback()
+            throw error
+        } finally {
+            db.autoCommit = true
         }
     }
 
@@ -57,13 +78,7 @@ class WindowsFiles(private val destination: () -> Path) : Publisher {
         return child
     }
 
-    override fun reserveAlbum(date: String): String {
-        val folder = douyin()
-        return allocateAlbum(date) {
-            try { Files.createDirectory(folder.resolve(it)); true }
-            catch (_: FileAlreadyExistsException) { false }
-        }
-    }
+    override fun reserveAlbum(date: String) = allocateAlbum(date, douyin(), directory = true)
 
     override fun forTask(task: TaskSpec): Publisher {
         if (task.source.website != Website.DOUYIN) return this

@@ -27,8 +27,13 @@ class ProtectedTasks(
         }
     }
 
-    override fun save(id: String, data: String) {
+    private fun protect(data: String): String {
         val ciphertext = protection.encrypt(data.encodeToByteArray())
-        table.save(id, "v1:" + Base64.getEncoder().encodeToString(ciphertext))
+        return "v1:" + Base64.getEncoder().encodeToString(ciphertext)
     }
+
+    override fun save(id: String, data: String) = table.save(id, protect(data))
+
+    override fun saveAll(records: Map<String, String>) =
+        table.saveAll(records.mapValues { protect(it.value) })
 }

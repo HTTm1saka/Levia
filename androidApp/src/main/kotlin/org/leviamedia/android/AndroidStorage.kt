@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.core.database.sqlite.transaction
 import org.foss.youtube.next.YoutubeDL
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
@@ -35,6 +36,13 @@ class AndroidTasks(context: Context) : TaskTable {
             arrayOf(id, data))
     }
 
+    override fun saveAll(records: Map<String, String>) {
+        if (records.isEmpty()) return
+        db.transaction {
+            for ((id, data) in records) save(id, data)
+        }
+    }
+
     override fun remove(id: String) {
         db.delete("tasks", "id=?", arrayOf(id))
     }
@@ -50,14 +58,12 @@ class AndroidFiles(private val resolver: ContentResolver,
     override fun forTask(task: TaskSpec): Publisher = if (task.source.website != Website.DOUYIN) this
         else AndroidFiles(resolver, reservations, "Douyin/" + (task.options.albumDirectory?.plus("/") ?: ""))
 
-    override fun reserveAlbum(date: String): String {
+    override fun reserveAlbum(date: String): AlbumReservation {
         val root = Files.createDirectories(requireNotNull(reservations).resolve("album-claims"))
-        return allocateAlbum(date) { name ->
-            val exists = resolver.query(collection, arrayOf(nameColumn), MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+        return allocateAlbum(date, root, directory = false) { name ->
+            resolver.query(collection, arrayOf(nameColumn), MediaStore.MediaColumns.RELATIVE_PATH + "=?",
                 arrayOf(directory + "Douyin/$name/"), null)?.use { it.moveToFirst() }
                 ?: throw LeviaException(FailureCode.STORAGE)
-            if (exists) false else try { Files.createFile(root.resolve(name)); true }
-            catch (_: java.nio.file.FileAlreadyExistsException) { false }
         }
     }
     private val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI

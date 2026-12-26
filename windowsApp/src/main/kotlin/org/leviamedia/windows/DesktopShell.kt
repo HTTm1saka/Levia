@@ -13,18 +13,12 @@ import java.awt.TrayIcon
 import javax.swing.JOptionPane
 import org.leviamedia.core.*
 
-internal fun List<TaskState>.running() = filter { it.stage !in setOf(
-    Stage.CANCELED, Stage.COMPLETED, Stage.FAILED, Stage.PAUSED,
-) }
-
 internal data class ShellProgress(val state: Taskbar.State, val value: Int? = null)
 
-internal fun List<TaskState>.shellProgress(): ShellProgress {
-    val active = running()
-    if (active.isEmpty()) return ShellProgress(Taskbar.State.OFF)
-    val download = active.singleOrNull()?.takeIf { it.stage == Stage.DOWNLOADING }
-    val fraction = download?.progress?.fraction ?: return ShellProgress(Taskbar.State.INDETERMINATE)
-    return ShellProgress(Taskbar.State.NORMAL, (fraction * 100).toInt())
+internal fun QueueActivity?.shellProgress(): ShellProgress = when {
+    this == null -> ShellProgress(Taskbar.State.OFF)
+    multiple || percent == null -> ShellProgress(Taskbar.State.INDETERMINATE)
+    else -> ShellProgress(Taskbar.State.NORMAL, percent)
 }
 
 internal class DesktopShell(
@@ -42,7 +36,7 @@ internal class DesktopShell(
     }).apply { isImageAutoSize = true }
     private val taskbar = if (Taskbar.isTaskbarSupported()) Taskbar.getTaskbar() else null
     private var registered = false
-    private var previous = emptyMap<String, Stage>()
+    private var previousActive = emptySet<String>()
 
     init {
         openItem.addActionListener { show() }
@@ -63,7 +57,7 @@ internal class DesktopShell(
     }
 
     fun confirmExit(strings: Strings, tasks: List<TaskState>): Boolean {
-        if (tasks.running().isEmpty()) return true
+        if (tasks.none { it.stage.isActive }) return true
         return JOptionPane.showConfirmDialog(window.takeIf { it.isVisible }, strings[Label.INTERRUPT],
             strings.appName, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION
     }
@@ -71,22 +65,23 @@ internal class DesktopShell(
     fun update(tasks: List<TaskState>, strings: Strings, notifications: Boolean) {
         openItem.label = strings[Label.OPEN]
         exitItem.label = strings[Label.EXIT]
-        val progress = tasks.shellProgress()
+        val active = tasks.queueActivity()
+        val progress = active.shellProgress()
         if (window.isShowing && taskbar != null && taskbar.isSupported(Taskbar.Feature.PROGRESS_STATE_WINDOW)) {
             taskbar.setWindowProgressState(window, progress.state)
             if (progress.value != null && taskbar.isSupported(Taskbar.Feature.PROGRESS_VALUE_WINDOW)) {
                 taskbar.setWindowProgressValue(window, progress.value)
             }
         }
-        val active = tasks.running()
-        tray?.toolTip = active.firstOrNull()?.let { strings.appName + " · " + strings.stage(it.stage) } ?: strings.appName
-        if (registered && notifications) {
-            val completed = tasks.count { it.stage == Stage.COMPLETED &&
-                previous[it.spec.id]?.let { before -> before != Stage.COMPLETED } == true }
+        tray?.toolTip = active?.let { strings.appName + " · " + strings.stage(it.stage) } ?: strings.appName
+        if (registered && notifications && previousActive.isNotEmpty()) {
+            val completed = tasks.count { it.stage == Stage.COMPLETED && it.spec.id in previousActive }
             if (completed > 0) tray?.displayMessage(strings.appName, strings.stage(Stage.COMPLETED) + " × " + completed,
                 TrayIcon.MessageType.INFO)
         }
-        previous = tasks.associate { it.spec.id to it.stage }
+        previousActive = if (active == null) emptySet() else buildSet {
+            for (task in tasks) if (task.stage.isActive) add(task.spec.id)
+        }
     }
 
     override fun close() {

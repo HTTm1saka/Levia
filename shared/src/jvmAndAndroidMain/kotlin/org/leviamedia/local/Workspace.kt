@@ -255,6 +255,8 @@ class Workspace(
         val session = prepared
         prepared = null
         val options = current.options
+        val engine = saved.value
+        val audioOptions = audio.value
         scope.launch {
             try {
                 if (current.selected.isNotEmpty() && current.selection != null) {
@@ -263,7 +265,7 @@ class Workspace(
                     val entries = album?.entries?.associateBy { it.position }
                     val tasks = current.selected.toSortedMap().map { (index, id) ->
                         val selected = (current.overrides[index] ?: options).copy(mediaIndex = index,
-                            mediaId = id.takeIf { it.isNotEmpty() }, engine = saved.value, audio = audio.value)
+                            mediaId = id.takeIf { it.isNotEmpty() }, engine = engine, audio = audioOptions)
                         if (album == null) selected else {
                             val entry = entries?.get(index)?.takeIf { it.id == id && it.available }
                                 ?: throw LeviaException(FailureCode.SELECTION)
@@ -271,19 +273,22 @@ class Workspace(
                                 albumDigits = maxOf(2, album.entries.size.toString().length)).pin(entry)
                         }
                     }
-                    val reservation = if (album != null) queue.reserveAlbum() else null
-                    for (task in tasks) {
-                        queue.submit(current.selection, task.copy(albumDirectory = reservation?.second),
-                            created = reservation?.first)
-                    }
+                    queue.submitBatch(tasks.map { current.selection to it }, album = album != null)
                 } else {
-                    for (link in links) {
+                    val tasks = links.map { link ->
                         val chosen = when {
                             current.selection == null -> presetFor(link.website).snapshot()
                             link.website == Website.DOUYIN -> options.pin(requireNotNull(current.item))
                             else -> options
                         }
-                        queue.submit(link, chosen.copy(engine = saved.value, audio = audio.value), session, current.requests)
+                        link to chosen.copy(engine = engine, audio = audioOptions)
+                    }
+                    if (tasks.size == 1) {
+                        val (link, chosen) = tasks.single()
+                        queue.submit(link, chosen, session, current.requests)
+                    } else {
+                        session?.abandon()
+                        queue.submitBatch(tasks)
                     }
                 }
                 if (current.pending.isEmpty()) mutable.value = Panel(page = Label.TASKS)

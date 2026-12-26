@@ -33,6 +33,37 @@ enum class Stage {
     PAUSING, PAUSED, RETRY_WAIT, CANCELING, COMPLETED, CANCELED, FAILED
 }
 
+val Stage.isActive: Boolean
+    get() = when (this) {
+        Stage.PAUSED, Stage.FAILED, Stage.CANCELED, Stage.COMPLETED -> false
+        else -> true
+    }
+
+/** Progress belongs to the displayed transfer, never to the whole batch. */
+data class QueueActivity(val stage: Stage, val percent: Int?, val multiple: Boolean)
+
+fun List<TaskState>.queueActivity(): QueueActivity? {
+    var primary: TaskState? = null
+    var count = 0
+    for (task in this) {
+        if (!task.stage.isActive) continue
+        count++
+        // Rows are newest first, so queued items often precede the transfer holding a slot.
+        if (primary == null || task.stage.priority > primary.stage.priority) primary = task
+        if (count > 1 && primary.stage == Stage.DOWNLOADING) break
+    }
+    val current = primary ?: return null
+    val percent = if (current.stage == Stage.DOWNLOADING) current.progress?.fraction?.let { (it * 100).toInt() } else null
+    return QueueActivity(current.stage, percent, count > 1)
+}
+
+private val Stage.priority: Int
+    get() = when (this) {
+        Stage.DOWNLOADING -> 2
+        Stage.QUEUED, Stage.RETRY_WAIT, Stage.CANCELING, Stage.PAUSING -> 0
+        else -> 1
+    }
+
 @Serializable
 data class Progress(
     val bytes: Long? = null,
