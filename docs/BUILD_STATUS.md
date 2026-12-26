@@ -1,5 +1,11 @@
 # Levia 内部集成记录
 
+## 2026-12-26 · Levia 0.2.5 B 站可选授权与账号画质
+
+- 在 Windows x64、JDK 17 下离线构建。`./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 通过 39 项；`./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-025-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 成功，共享 JVM 38 项、Android 主机 18 项、Windows 15 项通过，无跳过；Lint 0 错误、22 条警告。`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-025-stable/main/app` 启动退出通过。
+- 发布前补查修正直接粘贴含 `*` 的 `SESSDATA` 原始值被拒绝的问题。APK versionCode 19、仅 ARM64、已关闭调试，调试证书与 0.2.4 一致；MSI 0.2.5 未签名，升级码与 0.2.4 一致。两端打包的引擎与源码逐字节一致。产物、测试报告和日志保存在 `build/release-025/`；发布校验见[交接记录](HANDOFF.md)。
+- 未使用真实账号，未测试 Android 真机、双端覆盖安装或真实账号可用画质。`fixtures/bili_engine.py` 的 2160p 列表是合成响应，仅验证选择、凭据隔离和传输。
+
 ## 2026-12-26 · Levia 0.2.4 图集入队失败清理
 
 - Windows x64、JDK 17。使用 `./gradlew.bat --offline --console=plain --max-workers=4 -PdeviceSuite -PemulatorTest :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :windowsApp:test --tests "*DouyinTest"`，Windows 3 项通过。模拟第二行插入失败，确认数据库和队列无残留、空目录已撤销，随后在同一分钟重试并使用原名。另验证保留已有目录、用户文件和切换路径后的同名目录。

@@ -9,6 +9,14 @@
 3. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
 4. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
 
+## 0.2.5 · 2026-12-26 · B 站可选授权与账号画质
+
+[Levia v0.2.5](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.5) 对应提交 `a55d940c2bdd765fca9d5543f31c78331e8e51b5`，标签 `v0.2.5`，GitHub Release 为非 Draft、非 Pre-release 的 Latest 正式版。用户手动导入 `SESSDATA` 值、完整 Cookie 请求头或 Netscape `cookies.txt`；凭据独立加密保存，默认匿名，可在 B 站预览中切换匿名/账号画质，并可在站点预设中单独开启快速下载默认使用 Cookie。实现边界见 [ADR 0008](adr/0008-bili-cookie.md) 与[安全规范](SECURITY.md)。
+
+- 发布前补查修正了直接粘贴 DevTools 原始值中带 `*` 的 `SESSDATA` 被拒绝的问题，`BiliCookiesTest` 与测试令牌覆盖该格式；离线引擎测试 39 项、共享 JVM 38 项、Android 主机 18 项、Windows 15 项通过，无跳过。使用 `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-025-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue` 构建成功，Lint 0 错误、22 条警告；`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-025-stable/main/app` 启动退出通过。记录在 `build/release-025/`。
+- APK 为 `Levia-0.2.5-arm64.apk`，21,635,824 字节，SHA-256 `5487a7aecedc083da55177794ee60851387db1c33436bf9f17f60bbd812bc625`；versionCode 19，仅 ARM64，已关闭调试，调试证书 SHA-256 `11631a4ec874076b45ce08dbd425c5b838fc6a4a2eb64000378d03d2d3cdbe56`，与 0.2.4 一致。Windows 安装包为 `Levia-0.2.5-windows-x64.msi`，118,275,251 字节，SHA-256 `2a2d102738295fe377521d5ef22532d7e7580dc873f9618622a0797c743f708c`；版本 0.2.5，未签名，UpgradeCode `{1EC6ECA3-8140-3336-95D5-459DF2AC0A10}` 与 0.2.4 一致。`SHA256SUMS.txt` 上传并由公开 URL 回下载核对，两个安装包与本地构建字节哈希一致。
+- 发布后使用 GitHub Releases API 的实时响应调用客户端 `Releases.evaluate`：Android 与 Windows 的 0.2.4 均返回 `NEW_VERSION` / `v0.2.5` 并指向各自安装包，0.2.5 均返回 `CURRENT`；三个公开下载 URL 返回 HTTP 200。未使用真实账号验证，未实测 Android 真机、覆盖安装或真实账号可得画质；离线引擎夹具的画质列表为合成数据。
+
 ## 0.2.3 · 抖音图集与安装包精简
 
 移动分享链接现在进入抖音图集流程。匿名读取公开 `/share/note/` 页面，用户选择使用凭据时读取标准作品页。图片来源优先级和字段见 [下载引擎](DOWNLOAD_ENGINE.md)。新增离线样本验证缺项保留、原图优先、文件名 `02.png` 和逐字节一致性。
