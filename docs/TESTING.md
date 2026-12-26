@@ -1,5 +1,15 @@
 # 测试与验收标准（R30=B）
 
+## B 站可选授权
+
+`BiliCookiesTest` 覆盖域、路径、有效期、字段过滤、重复值及删除。引擎测试用合成响应验证短链、重定向、封面及媒体节点的凭据隔离。Windows 的 `BiliCookieTest` 使用 `fixtures/bili_engine.py` 替换网络传输，真实子进程和内置提取器处理模拟的匿名 1080p 与授权 2160p 列表，下载的是仓库测试短片。此用例验证选择与传输，不证明真实账号能获得 4K。
+
+2026-12-26 在 Windows 本机执行 0.2.5 发布检查。
+
+- `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v`，39 项通过。
+- `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-025-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue`，共享 JVM 38 项、Android 主机 18 项、Windows 15 项通过，无跳过。构建成功，Lint 0 错误、22 条警告，Windows 分发包启动退出检查通过。
+- `BiliCookiesTest` 额外覆盖原始 `SESSDATA` 值中的 `*`；`BiliCookieTest` 覆盖 B 站匿名/授权切换、默认 Cookie 快速下载、删除后失败以及切回匿名。APK 和 Windows 包中的引擎脚本均与 `shared/src/main/engine/levia_engine.py` 逐字节一致。未使用真实账号，未执行 Android 真机或双端覆盖安装测试。
+
 ## Levia 0.2.0-beta 增量范围
 
 按 [交接清单](LEVIA_020_HANDOFF.md) 区分离线测试和授权在线验证。SelectionRangeTest 覆盖跨页、不可选项和大图集。ReleaseTest 注入分页响应、限流和超时。DouyinRulesTest 验证来源、凭据及选择。Windows DouyinTest 通过仅测试使用的 fixtures/douyin_engine.py 替代网络传输，在真实子进程内运行解析和下载，检查文件字节、FFmpeg、错误隔离、DPAPI 和删除后重试。设备测试使用 -PdeviceSuite 隔离包名。禁止将线上私人链接和 Cookie 写入 fixture。

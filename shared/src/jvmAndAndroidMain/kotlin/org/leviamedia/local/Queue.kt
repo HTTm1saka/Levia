@@ -72,10 +72,10 @@ class TaskQueue(
         }
     }
 
-    internal fun prepare(link: SourceLink, index: Int?, settings: EngineSettings, trace: ((RequestTrace) -> Unit)?) =
-        pipeline.prepare(scope, link, index, settings, trace)
+    internal fun prepare(link: SourceLink, options: DownloadOptions, settings: EngineSettings, trace: ((RequestTrace) -> Unit)?) =
+        pipeline.prepare(scope, link, options, settings, trace)
 
-    val cookies get() = pipeline.cookies
+    fun cookies(site: Website) = pipeline.cookies(site)
     suspend fun thumbnail(url: String) = pipeline.thumbnail(url)
 
     suspend fun cover(task: TaskSpec) = withContext(Dispatchers.IO) { pipeline.cover(task) }

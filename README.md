@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.4"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.5"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Tech Stack">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-arm64.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
-  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-windows-x64.msi"><b>下载 Windows MSI · 118.3 MB</b></a><br><br>
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/Levia-0.2.5-arm64.apk"><b>下载 Android APK · 21.6 MB</b></a> ·
+  <a href="https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/Levia-0.2.5-windows-x64.msi"><b>下载 Windows MSI · 118.3 MB</b></a><br><br>
   <a href="#gif">动图示例</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-功能速览">功能速览</a> ·
@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <sub>0.2.4 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
+  <sub>0.2.5 · Android 12+ ARM64 调试签名 · Windows 10 22H2+ x64 未签名</sub>
 </p>
 
 <a id="gif"></a>
@@ -56,7 +56,9 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 | **保留视频原有画质** | 直接复制选中的视频流，省去重新编码的时间和画质损失。自动模式优先 MP4，必要时用 MKV。 |
 | **单独保存字幕** | 选择一条可用字幕，和视频分开保存。可以直接打开字幕文件查找台词。 |
 
-常用的选择可以**按站点记住**。比如 B 站最高下到 1080p，另一个常听访谈的网站默认只下音频。
+常用的选择可以**按站点记住**。例如，B 站默认选择最高画质，另一个常听访谈的网站默认只下音频。
+
+**B 站账号画质**　打开「设置 → 网站预设 → BILIBILI → 高级参数 · Cookie」，粘贴自己的 `SESSDATA` 值、含 `SESSDATA` 的 Cookie 请求头值，或导入 `cookies.txt`。凭据仅加密保存在本机，导入后仍默认匿名。解析 B 站视频时可在「匿名 / Cookie · 最高画质」间切换；希望快速下载也使用账号时，在网站预设中开启「B 站默认使用 Cookie」，并选择「最高画质」。实际档位由视频和账号权限决定。请勿向他人发送 Cookie。
 
 链接解析和媒体处理都在本机完成。Levia 不监听剪贴板，也无需注册 Levia 账号。请仅下载和处理你有权使用的内容。
 
@@ -71,24 +73,12 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ---
 
-## 0.2.4 · 批量下载与图集重试
+## 0.2.5 · B 站可选授权与账号画质
 
-- 图集、分 P 和普通多链接按批入队。写入失败时整批回滚，重试不会重复添加前几项。
-- 抖音图集入队失败时自动撤销本次目录预留。Windows 仅清理本次创建的空图集目录，Android 释放私有占位文件。已有文件和已入队任务的目录不受影响。
-- Android 通知和 Windows 托盘优先显示正在下载的任务。批量入队、启动恢复和清空任务日志时减少重复写入与界面刷新。
-
-### 抖音图集下载
-
-- 可粘贴抖音图文分享文案、短链或移动分享链接。修复部分图集提示找不到作品的问题。
-- 下载图片时优先使用同一图片的常规节点，减少区域节点连接超时。图片不重新编码，按作品中的位置编号。单张失败时可手动重试。
-- Windows 安装包只保留 x64 所需的 JNA 原生库，移除了文档截图。升级后原有下载目录不变。
-
-### 抖音自动无损合并
-
-- **自动无损合并**：新建普通抖音视频任务并保持「无水印优先」「最高画质」和自动选流时，如果同一播放标识的另一个无水印版本有更高码率的可用 AAC 音轨，确认页会提示下载两个版本。视频和音频都直接复制，不重新编码，最终只输出一个文件。
-- **谨慎触发**：只在同一播放标识、时长差不超过 80 ms、音轨可验证且码率更高时配对；手动选流、指定画质上限、仅音频或缺少可靠码率时不跨版本合并。两个版本时间轴不匹配、已选版本丢失或第二音轨不再更优时任务失败并要求重选；第二份下载中断也会使任务失败，未启用失败自动重试。
-- **其他更新**：解析失败（尚未生成任务）也会留在本地诊断中；开启详细请求日志后记录解析与下载请求的脱敏轨迹。合集全选、关于页与大陆抖音图集等 0.2.0 功能保持不变。
-- **尚未验收**：API 31 模拟器在线双流测试在下载阶段遇到 `TLS_EOF` / `TLS_ERROR`，未完成自动合并与保存读回；未运行本地双文件回放，也没有 ARM64 真机结果。电脑端已用授权样本确认两档公开源与双流下载，但自动合并成品尚未完成 App 级验收。详见 [抖音自动合并交接](docs/DOUYIN_AUTO_MERGE_HANDOFF.md)。
+- **按需使用账号画质**：在「设置 → 网站预设 → BILIBILI → 高级参数 · Cookie」手动导入自己的 `SESSDATA` 或 Netscape 格式的 `cookies.txt`。凭据独立加密保存在本机，导入后仍默认匿名；解析视频时可切换「匿名 / Cookie · 最高画质」，也可为 B 站快速下载单独开启默认使用 Cookie。实际可用档位由视频和账号权限决定。
+- **导入教程与凭据隔离**：设置页提供分步导入说明，可直接粘贴 `SESSDATA` 值或完整 Cookie 请求头；只保存 `SESSDATA`，不保存其他 Cookie 字段。凭据只通过标准输入交给单次解析进程，仅用于 B 站登录检查与播放接口，不写入任务、日志或命令行。
+- **最高画质请求**：首次解析请求最高画质，只列出接口实际返回的流，并按分辨率、帧率排序。离线引擎与双端自动化测试通过；未使用真实账号验收，也未实测 Android 真机。
+- Android 12+ ARM64 的 versionCode 为 19，沿用 0.2.4 的调试签名，已关闭调试。Windows 10 22H2+ x64 MSI 未签名，沿用原升级码。安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/SHA256SUMS.txt) 核对文件。
 
 ## 🛠 功能速览
 
@@ -105,16 +95,16 @@ X 上的动图常以 MP4 传输。Levia 识别到 X 标记的动图后，默认�
 
 ## 📦 快速获取与本地构建
 
-### 下载安装包 · v0.2.4
+### 下载安装包 · v0.2.5
 
 | 平台 | 直接下载 | 签名 |
 | --- | --- | --- |
-| Android 12 及以上 · ARM64 | [APK（21.63 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-arm64.apk) | Android 调试签名 |
-| Windows 10 22H2 及以上 · x64 | [MSI（118.25 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-windows-x64.msi) | 未签名 |
+| Android 12 及以上 · ARM64 | [APK（21.64 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/Levia-0.2.5-arm64.apk) | Android 调试签名 |
+| Windows 10 22H2 及以上 · x64 | [MSI（118.28 MB）](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/Levia-0.2.5-windows-x64.msi) | 未签名 |
 
-可在「关于」页检查更新，或使用上方链接手动下载。安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
+可在「关于」页检查更新，或使用上方链接手动下载。安装前可用 [SHA-256 校验清单](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/SHA256SUMS.txt) 核对文件。Android 旧版签名不同会导致覆盖安装失败，卸载前请先备份数据。Windows 可能显示安全提示。
 
-[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.4)
+[查看更新日志、对应源码和第三方许可](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.5)
 
 ### 从源码构建
 
@@ -167,7 +157,7 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 ## 🗺 当前限制
 
 - YouTube 的端到端验收和不同网络下的速度对比尚未完成。
-- 默认匿名下载，开发版仅对抖音提供手动授权。组件更新和备份尚未完成。
+- 默认匿名下载；当前版本对抖音和 B 站提供可选的本地授权。组件更新和备份尚未完成。
 - 站点限制、地区及网络环境可能影响下载。
 - 为支持覆盖升级和读取原有数据，Levia 保留 Android 应用 ID `org.ravenmedia.android`、桌面快捷方式入口、密钥别名、Windows 偏好节点和原有存储目录。开发目录 `.raven-dev` 与已校验的构建输入压缩包路径一致。
 
@@ -179,36 +169,31 @@ Windows 可用 `./gradlew.bat :windowsApp:run` 启动。Android 默认构建 ARM
 
 ## English
 
-### What's new in 0.2.4
+### What's new in 0.2.5
 
-Levia saves each confirmed batch of album items, playlist entries or ordinary links in one transaction. If saving fails, retrying no longer duplicates earlier entries. Windows removes the empty album folder created for that submission. Android releases the private name reservation. Existing files and committed downloads stay intact.
+Levia can now use your own Bilibili session when you want the quality available to your account. Import `SESSDATA` or a Netscape `cookies.txt` file from Bilibili site presets; the credential is encrypted on this device and downloads stay anonymous by default. Switch a Bilibili video to “Cookie · Best quality”, or opt in to using the Cookie for quick Bilibili downloads. Available streams still depend on the video and your account.
 
-Android notifications and the Windows tray now prioritize active downloads over waiting items. Batch submission, startup recovery and log cleanup require fewer writes and UI updates.
-
-### Douyin photo posts
-
-Douyin photo posts now resolve through the mobile note page. When available, Levia selects a standard CDN address for the same image to reduce connection timeouts. Images keep their positions and are saved without re-encoding. You can retry individual failed items. The Windows installer drops unused JNA binaries and documentation images.
-
-### Douyin lossless audio pairing
-
-With the default "no watermark first", "highest quality" and automatic stream selection, Levia downloads a second clean rendition when it carries a higher-bitrate AAC track for the same playback, then copies the best video and audio without re-encoding. Manual selection, quality caps, audio-only mode and missing audio data skip pairing. Failed lookups now persist locally in diagnostics. Android end-to-end merge validation is still pending: the API 31 emulator run hit TLS errors during download and no ARM64 device run was performed; the desktop app was verified to download both authorized sample renditions. See [the Douyin auto-merge handoff](docs/DOUYIN_AUTO_MERGE_HANDOFF.md).
+- The setup dialog explains how to copy `SESSDATA` from a browser. Paste only the value or a full Cookie header, or import a `cookies.txt` file. Levia keeps only `SESSDATA` and sends it only to Bilibili's HTTPS login-check and playback endpoints.
+- The first playback request asks for the highest quality ladder. Levia lists only streams returned by the endpoint and ranks them by actual resolution and frame rate. Only `SESSDATA` is stored, in an encrypted local file; it is passed to a single extraction process through standard input, never through task data, logs or the command line.
+- Verified with offline engine and client tests. No real account, physical Android device or in-place upgrade was tested for this release. Android 12+ ARM64 uses version code 19 and the same debug certificate as 0.2.4, with debugging disabled. The Windows 10 22H2+ x64 MSI is unsigned and retains the existing upgrade code.
 
 ### Save X animations as looping GIFs
 
 Share an X (Twitter) post to Levia on Android or paste the link on Windows. When X identifies the clip as an animation, Levia creates a looping GIF on your device. Adjust the width and frame rate to fit a chat upload limit, or keep the original MP4 alongside it. [See the sample GIF](#gif).
 
 - **Pick individual episodes.** Paste a full Bilibili share message and select the parts you want.
+- **Bilibili account quality.** Import a `SESSDATA` value, a full Cookie header or a Netscape `cookies.txt` file in Bilibili site presets. Downloads stay anonymous until you select “Cookie · Best quality” for a video or enable Cookie use by default for Bilibili. Available streams depend on the video and your account.
 - **Save data on audio downloads.** Levia prefers separate audio tracks and asks before fetching a full video to extract audio.
 - **Keep the selected video quality.** Levia copies the video stream into MP4 or MKV without re-encoding it. Save a subtitle track as a separate file if available.
 
 No ads, telemetry or clipboard monitoring. Use only media you have permission to download.
 
-### Download v0.2.4
+### Download v0.2.5
 
-- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-arm64.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
-- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/Levia-0.2.4-windows-x64.msi) — unsigned. Windows may display a security warning.
+- [Android 12+ ARM64 · APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/Levia-0.2.5-arm64.apk) — debug-signed. Back up your data before uninstalling a build with a different signature.
+- [Windows 10 22H2+ x64 · MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/Levia-0.2.5-windows-x64.msi) — unsigned. Windows may display a security warning.
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.4/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.4)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.5/SHA256SUMS.txt) · [Release notes, sources and licenses](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.5)
 
 ### Build locally
 

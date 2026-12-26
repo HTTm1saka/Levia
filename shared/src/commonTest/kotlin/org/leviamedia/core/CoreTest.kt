@@ -17,6 +17,24 @@ class CoreTest {
     )
 
     @Test
+    fun biliPrefersActualResolutionThenFrameRateAndHonorsLimits() {
+        val audio = MediaStream("audio", "m4a", "none", "aac", null, null, null, null, null)
+        val hd = MediaStream("80", "mp4", "avc1", "none", 1920, 1080, 30.0, null, null)
+        val fast = hd.copy(id = "116", fps = 60.0)
+        val uhd = hd.copy(id = "120", videoCodec = "hev1", width = 3840, height = 2160)
+        val eightK = uhd.copy(id = "127", width = 7680, height = 4320)
+        val media = MediaItem("fixture", null, MediaType(MediaKind.VIDEO), null,
+            listOf(audio, uhd, fast, hd), website = Website.BILIBILI)
+        val best = Website.BILIBILI.defaultPreset().snapshot()
+        assertEquals(listOf(uhd, audio), media.select(best))
+        assertEquals(uhd, media.choices(best).first())
+        assertEquals(listOf(fast, audio), media.select(best.withQuality(Quality.BALANCED)))
+        assertEquals(listOf(hd, audio), media.select(best.withStream(hd)))
+        assertEquals(listOf(eightK, audio), media.copy(streams = listOf(eightK) + media.streams).select(best))
+        assertEquals(listOf(hd, audio), media.copy(streams = listOf(audio, hd)).select(best))
+    }
+
+    @Test
     fun queueShowsTheTransferAheadOfNewerWaitingRows() {
         val waiting = TaskState(task)
         val downloading = waiting.copy(stage = Stage.DOWNLOADING, progress = Progress(125, 500))

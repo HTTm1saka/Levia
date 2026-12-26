@@ -448,6 +448,73 @@ class EngineTests(unittest.TestCase):
             error = DownloadError("private", (type(wrapped), wrapped, None))
             self.assertEqual(levia_engine.trace_reason(error), tag)
 
+    def test_bili_cookie_scope_and_session_validation(self):
+        import io
+        from yt_dlp import YoutubeDL
+        from yt_dlp.networking import Request
+        from yt_dlp.networking._urllib import RedirectHandler
+        from yt_dlp.extractor.bilibili import BiliBiliBangumiIE
+        from unittest.mock import Mock
+        session = "SESSDATA=synthetic"
+        with ExitStack() as scope:
+            for obj, key in [(RedirectHandler, "redirect_request"), (BiliBiliBangumiIE, "_search_json")]:
+                scope.enter_context(patch.object(obj, key, getattr(obj, key)))
+            send = scope.enter_context(patch.object(YoutubeDL, "urlopen"))
+            client = scope.enter_context(levia_engine.configure_engine(bili_cookie=session)({"quiet": True}))
+            send.return_value = io.BytesIO(b'{"code":-101,"data":{"isLogin":false}}')
+            with self.assertRaises(levia_engine.BlockedConnection) as failure:
+                levia_engine.bili_validate_session(client)
+            self.assertEqual("COOKIE_INVALID", failure.exception.code)
+            self.assertEqual(session, send.call_args.args[0].headers["Cookie"])
+            client.bili_nav = {"code": 0}
+            for endpoint in [levia_engine.BILI_PLAY, levia_engine.BILI_EPISODE]:
+                req = Request(endpoint + "?cid=1")
+                client.urlopen(req)
+                self.assertNotIn("Cookie", req.headers)
+                self.assertEqual(session, send.call_args.args[0].headers["Cookie"])
+                self.assertIsNot(send.call_args.args[0].extensions["cookiejar"], client.cookiejar)
+            for url in ["https://b23.tv/clip", "https://www.bilibili.com/video/BV1234567890",
+                        "https://api.bilibili.com.invalid/x/player/wbi/playurl",
+                        "https://api.bilibili.com/x/player/pagelist", "https://a.bilivideo.com/v.m4s",
+                        "https://img.hdslb.com/poster", "http://api.bilibili.com/x/web-interface/nav",
+                        "https://www.douyin.com/video/123"]:
+                client.urlopen(Request(url, headers={"Cookie": session}))
+                self.assertNotIn("Cookie", send.call_args.args[0].headers)
+            redirect = RedirectHandler.redirect_request(Mock(), urllib.request.Request(
+                levia_engine.BILI_PLAY, headers={"Cookie": session}), None, 302, "Found", {}, "https://example.org/")
+            self.assertIsNone(redirect.get_header("Cookie"))
+
+    def test_bili_highest_dash_request_keeps_only_returned_streams(self):
+        from yt_dlp import YoutubeDL
+        from yt_dlp.extractor.bilibili import BiliBiliIE
+        from unittest.mock import Mock
+        play = {"accept_quality": [127, 120, 80], "dash": {"video": [
+            {"id": 80, "width": 1920, "height": 1080, "codecs": "avc1",
+             "baseUrl": "https://a.bilivideo.com/clip.m4s", "mimeType": "video/mp4"}]}}
+        with ExitStack() as scope:
+            for key in ("_download_webpage_handle", "_download_json", "_download_playinfo"):
+                scope.enter_context(patch.object(BiliBiliIE, key, getattr(BiliBiliIE, key)))
+            levia_engine.install_bili_page_fallback()
+            dl = scope.enter_context(YoutubeDL({"quiet": True, "logger": levia_engine.EngineLog()}))
+            ie = BiliBiliIE(dl)
+            ie._sign_wbi = lambda params, _: params
+            ie._download_json = Mock(return_value={"code": 0, "data": play})
+            data = ie._download_playinfo("BV1234567890", 7, query={"try_look": 1})
+            query = ie._download_json.call_args.kwargs["query"]
+            self.assertEqual([127, 1, 4048, 1, 7], [query[k] for k in ("qn", "fourk", "fnval", "try_look", "cid")])
+            self.assertEqual([1080], [f["height"] for f in ie.extract_formats(data)])
+            ie._download_playinfo("BV1234567890", 7, query={"qn": 64})
+            self.assertEqual(64, ie._download_json.call_args.kwargs["query"]["qn"])
+            dl.bili_nav = {"code": 0}
+            ie._download_playinfo("BV1234567890", 7, query={"try_look": 1}, fatal=False)
+            query = ie._download_json.call_args.kwargs["query"]
+            self.assertNotIn("try_look", query)
+            self.assertEqual(127, query["qn"])
+            ie._download_json.return_value = {"code": -101}
+            from yt_dlp.utils import ExtractorError
+            with self.assertRaises(ExtractorError):
+                ie._download_playinfo("BV1234567890", 7, query={"try_look": 1}, fatal=False)
+
     def test_bili_page_fallback_with_bundled_extractor(self):
         import io
         import ssl

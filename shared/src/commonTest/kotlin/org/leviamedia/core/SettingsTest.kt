@@ -5,6 +5,22 @@ package org.leviamedia.core
 import kotlin.test.*
 
 class SettingsTest {
+    @Test fun biliGuideUsesTheCurrentPlatformAndLanguage() {
+        for (chinese in listOf(true, false)) {
+            val strings = Strings(chinese)
+            for (android in listOf(true, false)) {
+                val steps = strings.biliCookieGuide(android)
+                assertTrue(steps.all { (title, body) -> title.isNotBlank() && body.isNotBlank() })
+                val text = steps.joinToString { it.second }
+                assertContains(text, "SESSDATA")
+                assertContains(text, "%2C")
+                assertContains(text, strings[Label.BILI_COOKIE_BEST])
+                assertContains(text, strings[if (android) Label.DOWNLOAD_SETTINGS else Label.DETAILS])
+                assertEquals(android, "USB" in text)
+            }
+        }
+    }
+
     @Test
     fun optionsAreTypedAndRoundTrip() {
         val config = EngineSettings.parse("--socket-timeout 15 -probesize 5000000 -threads 4", legacy = true)

@@ -25,7 +25,7 @@ private fun Option(label: String, selected: Boolean = false, enabled: Boolean = 
 
 @Composable
 internal fun ParserActions(workspace: Workspace, panel: Panel, strings: Strings) {
-    val saved = workspace.queue.cookies ?: return
+    val saved = workspace.queue.cookies(Website.DOUYIN) ?: return
     val updated by saved.updated.collectAsState()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (panel.selection?.url?.contains("/video/") == true)
@@ -37,11 +37,57 @@ internal fun ParserActions(workspace: Workspace, panel: Panel, strings: Strings)
 }
 
 @Composable
-internal fun DouyinSettings(workspace: Workspace, strings: Strings, preset: SitePreset) {
-    val saved = workspace.queue.cookies ?: return
+internal fun BiliIdentity(workspace: Workspace, panel: Panel, strings: Strings) {
+    val saved = workspace.queue.cookies(Website.BILIBILI) ?: return
+    val updated by saved.updated.collectAsState()
+    val active = panel.options.useCookie
+    if (updated == null && !active) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Option(strings[Label.ANONYMOUS], !active, !panel.submitting) {
+            if (active) workspace.biliIdentity(false)
+        }
+        Option(strings[if (active) Label.USE_COOKIE else Label.BILI_COOKIE_BEST], active, updated != null && !panel.submitting) {
+            if (!active || panel.problem != null) workspace.biliIdentity(true)
+        }
+    }
+}
+
+@Composable
+private fun BiliCookieGuide(strings: Strings, close: () -> Unit) {
+    val theme = LocalFluent.current
+    Dialog(onDismissRequest = close) {
+        Column(Modifier.width(520.dp).heightIn(max = 600.dp).background(theme.surface)
+            .border(1.dp, theme.edge).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(strings[Label.BILI_GUIDE_TITLE], style = MaterialTheme.typography.h6, color = theme.ink)
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f, fill = false)) {
+                Column(Modifier.verticalScroll(scroll).padding(end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(strings[Label.BILI_GUIDE_PRIVACY], Modifier.background(theme.rail).padding(12.dp), color = theme.ink)
+                    for ((heading, body) in strings.biliCookieGuide(android = false)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(heading, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = theme.ink)
+                            Text(body, color = theme.secondary)
+                        }
+                    }
+                }
+                VerticalScrollbar(rememberScrollbarAdapter(scroll),
+                    Modifier.align(androidx.compose.ui.Alignment.CenterEnd).fillMaxHeight())
+            }
+            Command(strings[Label.BILI_GUIDE_CLOSE], true,
+                Modifier.align(androidx.compose.ui.Alignment.End), onClick = close)
+        }
+    }
+}
+
+@Composable
+internal fun CookieSettings(workspace: Workspace, strings: Strings, site: Website, preset: SitePreset) {
+    val saved = workspace.queue.cookies(site) ?: return
+    val bili = site == Website.BILIBILI
     val updated by saved.updated.collectAsState()
     val scope = rememberCoroutineScope()
     var advanced by remember { mutableStateOf(false) }
+    var guide by remember { mutableStateOf(false) }
     var raw by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     fun change(block: () -> Unit) {
@@ -63,25 +109,36 @@ internal fun DouyinSettings(workspace: Workspace, strings: Strings, preset: Site
         saved.replace(text, true)
     }
     
-    Option(strings[Label.PREFER_CLEAN], preset.preferClean) {
-        workspace.preset(Website.DOUYIN, preset.copy(preferClean = !preset.preferClean))
-    }
-    Text(strings[Label.ALBUM_RULE])
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((label, template) in listOf(Label.DATE_NAME to "{download_date}", Label.TITLE_NAME to "{title}")) {
-            Option(strings[label], preset.nameTemplate == template) {
-                workspace.preset(Website.DOUYIN, preset.copy(nameTemplate = template))
+    if (!bili) {
+        Option(strings[Label.PREFER_CLEAN], preset.preferClean) {
+            workspace.preset(site, preset.copy(preferClean = !preset.preferClean))
+        }
+        Text(strings[Label.ALBUM_RULE])
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((label, template) in listOf(Label.DATE_NAME to "{download_date}", Label.TITLE_NAME to "{title}")) {
+                Option(strings[label], preset.nameTemplate == template) {
+                    workspace.preset(site, preset.copy(nameTemplate = template))
+                }
             }
         }
-        Option(strings[Label.ADVANCED] + " · Cookie", advanced) { advanced = !advanced; raw = "" }
+    } else if (updated != null || preset.useBiliCookie) {
+        Option(strings[Label.BILI_COOKIE_DEFAULT], preset.useBiliCookie) {
+            workspace.preset(site, preset.copy(useBiliCookie = !preset.useBiliCookie))
+        }
     }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Option(strings[Label.ADVANCED] + " · Cookie", advanced) { advanced = !advanced; raw = "" }
+        if (bili) Command(strings[Label.BILI_GUIDE], icon = "\uE897") { guide = true }
+    }
+    if (bili && guide) BiliCookieGuide(strings) { guide = false }
     if (advanced) {
+        if (bili) Text(strings[Label.BILI_COOKIE_NOTE])
         Text(updated?.let { strings[Label.COOKIE_DATE] + " · " + java.util.Date(it) } ?: strings[Label.NO_COOKIE])
         OutlinedTextField(raw, { if (it.length <= 16384) raw = it else error = true },
             visualTransformation = PasswordVisualTransformation(), singleLine = true,
-            label = { Text(strings[Label.COOKIE_HINT]) })
+            label = { Text(strings[if (bili) Label.BILI_COOKIE_HINT else Label.COOKIE_HINT]) })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Option(strings[Label.APPLY], enabled = raw.isNotEmpty()) {
+            Option(strings[Label.APPLY], enabled = raw.isNotBlank()) {
                 val value = raw
                 raw = ""
                 change { saved.replace(value, false) }
@@ -91,7 +148,11 @@ internal fun DouyinSettings(workspace: Workspace, strings: Strings, preset: Site
                 if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION)
                     importFile { chooser.selectedFile.inputStream() }
             }
-            Option(strings[Label.COOKIE_REMOVE], enabled = updated != null) { raw = ""; change { saved.delete() } }
+            Option(strings[Label.COOKIE_REMOVE], enabled = updated != null) {
+                raw = ""
+                if (bili && preset.useBiliCookie) workspace.preset(site, preset.copy(useBiliCookie = false))
+                change { saved.delete() }
+            }
         }
         if (error) Text(strings[Label.COOKIE_ERROR])
     }

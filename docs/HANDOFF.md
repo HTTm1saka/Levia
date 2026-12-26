@@ -31,11 +31,42 @@ DeepSeek Flash 通过本地执行器安排构建、校验及汇总。使用 `./g
 
 ## 后续 AI 分工
 
-主 AI 负责问题定位、方案设计、代码修改和最终验收。构建、运行已有测试、打包、校验产物和整理日志等例行工作交给 DeepSeek 等低成本第三方 AI。启动同一平台的子代理不算完成这项分工。
+主 AI 负责诊断、设计、改代码和最终验收。构建、运行已有测试、打包、校验和日志整理等例行工作一律交给 DeepSeek Harness（DSH）直接执行。DSH 收到任务后自行调用本地工具，不再递归委派。不要让同平台子代理代跑，也不要让模型只返回任务顺序。DSH 不可用时先排查，仍受阻则向用户说明，征得同意再改用其他方式。
 
-- 优先调用已配置的低成本模型，例如 DeepSeek Flash。没有可用的第三方模型时，先说明阻塞原因，征得用户同意后再换用其他方式。
-- 第三方 AI 通过受限的本地命令执行任务，仅接收必要的任务描述和脱敏结果。不要向第三方发送凭据、签名密钥、私人链接、未公开源码或原始日志。
-- 执行记录需包含实际模型、命令、结果、产物路径和失败信息。主 AI 复核结果，签名、推送和公开发布仍需用户授权。
+### Windows 调用方式
+
+在仓库根目录用 PowerShell 7 执行。本机 PATH 中的 `dsh.exe` 是另一个 Python 聊天工具。下面从桌面版安装记录定位 `dsh.cmd`。实测版本为 0.3.0-rc.5，配置为 `deepseek-official` / `deepseek-flash`。
+
+```powershell
+$install = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+    Where-Object DisplayName -eq 'DeepSeek Harness' | Select-Object -First 1
+if (!$install.InstallLocation) { throw '找不到 DeepSeek Harness 桌面版' }
+$dsh = Join-Path $install.InstallLocation 'resources\runtime\cli\bin\dsh.cmd'
+$run = New-Item -ItemType Directory -Force -Path 'build/dsh-check'
+$patch = Join-Path $run.FullName 'credentials.yml'
+"- id: credentials`n  disabled: false" | Set-Content -LiteralPath $patch -Encoding utf8
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
+$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+$mode = 'danger-full-access'
+$task = @'
+你是 DSH 执行方。直接用本地工具执行，不再委派。不改源码、Git 或系统配置，不发布，不接触真机或凭据文件。
+将 TEMP 和 TMP 指向仓库 build/dsh-check/tmp，先建目录。运行 ./.raven-dev/python/python.exe -B fixtures/test_engine.py -v。
+原始日志留在 build/dsh-check，仅返回脱敏摘要、实际命令、退出码、测试数、失败信息和产物路径。遇阻说明原因，不放宽权限。
+'@
+$task | & $dsh headless --patch $patch --permission-mode $mode --approval-policy never - 1>"$run/result.txt" 2>"$run/diagnostics.log"
+if ($LASTEXITCODE -ne 0) { throw "DSH 退出码 $LASTEXITCODE，检查本地诊断日志" }
+Get-Content "$run/result.txt"
+```
+
+- `headless` 默认禁用了本地凭据插件。临时补丁只启用插件，不含密钥。出现 `MISSING_CREDENTIAL` 时核对补丁和 DSH 模型设置，不读取或借用 Claude Code 的密钥。不要把凭据、签名材料、私人链接、未公开源码或原始日志传给模型。诊断日志只留本地。
+- 按实际任务替换 `$task`。此机即使通过 `--add-dir` 授权用户 Gradle 缓存，工作区模式仍无法写入锁文件。用户已长期授权本仓库的 DSH 例行任务每次使用完整权限（`danger-full-access`），无需逐次确认。仅执行当前任务范围内的操作，不改全局权限配置。不要复制整个 Gradle 缓存。签名密钥操作、推送和发布仍需单独授权。
+- 双端构建可要求 DSH 用 `./gradlew.bat --offline --console=plain --max-workers=4 -PleviaOutputBase=dsh-check` 分批执行 `:windowsApp:createDistributable :windowsApp:packageMsi`、`:androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :androidApp:lintDebug`、`:shared:jvmTest --rerun :shared:testAndroidHostTest --rerun :windowsApp:test --rerun`。再运行 `./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/dsh-check/main/app`，归档产物和 SHA-256。设备测试仅用本次启动的独立只读模拟器，明确指定序列号。
+- 主 AI 核对各任务日志、测试报告和实际产物。DSH 进程即使返回 0，也可能只报告任务受阻。
+
+### 2026-12-25 实测
+
+使用 DSH 本地凭据完成 Python 35 项、共享 JVM 33 项、Android 主机 15 项、Windows 12 项测试。Windows MSI、可分发目录和启动退出检查通过。Android ARM64 调试包与测试包构建通过，Lint 0 错误、22 条警告。产物在 `build/dsh-check/artifacts/`，校验记录在 `build/dsh-check/native-artifacts-sha256.txt`。按用户要求在模拟器测试包构建期间停止，未完成设备测试及精简版复测，未发布。
 
 > 当前范围以 [Levia 轻量化规范](LEVIA_OPTIMIZATION_HANDOFF.md) 和[实施记录](LEAN_RESULTS.md)为准。下文旧版的本地转换、视频重编码、硬件管理、账号、额外附件导出和任意媒体命令规划均已取消。仅保留可选独立字幕和封面预览。
 

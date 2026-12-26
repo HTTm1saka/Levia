@@ -10,10 +10,12 @@ import org.leviamedia.core.*
 /** One private extractor session. No signed URL or request header leaves the process. */
 class PreparedDownload internal constructor(
     scope: CoroutineScope, directory: Path, components: LocalComponents,
-    private val source: SourceLink, private val index: Int?, private val settings: EngineSettings,
+    private val source: SourceLink, private val previewOptions: DownloadOptions, private val settings: EngineSettings,
     private val previewTrace: ((RequestTrace) -> Unit)?,
+    private val cookies: SiteCookies?,
 ) {
     init { require(source.website != Website.DOUYIN) }
+    private val cookieVersion = cookies?.updated?.value
     internal val id = UUID.randomUUID().toString()
     private val workspace = directory.resolve(id)
     internal val ready = CompletableDeferred<Pair<MediaItem, ByteArray?>>()
@@ -30,7 +32,10 @@ class PreparedDownload internal constructor(
             val trace: ((RequestTrace) -> Unit)? = if (previewTrace == null) null else { row ->
                 if (choice.isCompleted) transferTrace?.invoke(row) else previewTrace.invoke(row)
             }
-            YtDlp(components, settings, trace).acquire(source, workspace, index, { item ->
+            val engine = YtDlp(components, settings, trace)
+            engine.options = previewOptions
+            engine.cookies = cookies
+            engine.acquire(source, workspace, previewOptions.mediaIndex, { item ->
                 val cover = runCatching { Files.readAllBytes(workspace.resolve("poster.img")) }.getOrNull()
                 ready.complete(item to cover)
                 if (item.entries.isNotEmpty()) throw LeviaException(FailureCode.SELECTION)
@@ -49,7 +54,8 @@ class PreparedDownload internal constructor(
     }
 
     @Synchronized internal fun claim(link: SourceLink, options: DownloadOptions): Boolean {
-        if (closed || claimed || !ready.isCompleted || source != link || options.mediaIndex != index ||
+        if (closed || claimed || !ready.isCompleted || source != link || options.mediaIndex != previewOptions.mediaIndex ||
+            options.useCookie != previewOptions.useCookie || (options.useCookie && cookies?.updated?.value != cookieVersion) ||
             settings != options.engine || !result.isActive) return false
         subtitle = options.subtitle
         claimed = true

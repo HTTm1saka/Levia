@@ -63,8 +63,10 @@ class Pipeline(
     private val directory: Path,
     private val components: LocalComponents,
     private val publisher: Publisher,
-    val cookies: DouyinCookies? = null,
+    vararg stores: SiteCookies,
 ) {
+    private val stores = stores.associateBy { it.site }
+    fun cookies(site: Website) = stores[site]
     fun reserveAlbum(date: String) = publisher.reserveAlbum(date)
 
     suspend fun thumbnail(url: String) = withContext(Dispatchers.IO) {
@@ -77,9 +79,9 @@ class Pipeline(
     private val processing = Semaphore(1)
     private val resolving = Semaphore(2)
 
-    internal fun prepare(scope: CoroutineScope, link: SourceLink, index: Int?, settings: EngineSettings,
+    internal fun prepare(scope: CoroutineScope, link: SourceLink, options: DownloadOptions, settings: EngineSettings,
                          trace: ((RequestTrace) -> Unit)?) =
-        PreparedDownload(scope, directory, components, link, index, settings, trace)
+        PreparedDownload(scope, directory, components, link, options, settings, trace, cookies(link.website))
 
     private fun coverPath(task: TaskSpec) = directory.resolve("${task.id}.cover")
     internal fun cover(task: TaskSpec): ByteArray? = runCatching {
@@ -100,8 +102,8 @@ class Pipeline(
             try {
                 val extractor = engine ?: YtDlp(components, trace = trace).also {
                     it.onCanonical = canonical
-                    it.douyinOptions = options
-                    it.cookies = cookies
+                    it.options = options
+                    it.cookies = cookies(link.website)
                 }
                 extractor.resolve(link, work, index, offset)
             } finally {
@@ -124,8 +126,8 @@ class Pipeline(
         prepared: PreparedDownload?,
     ): SourceCheckpoint {
         val engine = YtDlp(components, task.options.engine, trace).also {
-            it.douyinOptions = task.options
-            it.cookies = cookies
+            it.options = task.options
+            it.cookies = cookies(task.source.website)
         }
         if (task.source.website == Website.LOCAL) throw LeviaException(FailureCode.REMOVED)
         stage(task.id, Stage.RESOLVING, null)
@@ -153,7 +155,7 @@ class Pipeline(
                 last = now
             }
         }
-        val inputs = if (task.source.website == Website.DOUYIN || components.onePass || task.options.subtitle != null) {
+        val inputs = if (task.source.website == Website.DOUYIN || task.options.useCookie || components.onePass || task.options.subtitle != null) {
             resolving.acquire()
             var resolvingHeld = true
             try {

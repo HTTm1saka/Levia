@@ -15,6 +15,17 @@ enum class Label(val en: String, val zh: String) {
     IMPORT_FILE("Import cookies.txt", "导入 cookies.txt"), NO_COOKIE("No Cookie imported", "未导入 Cookie"),
     COOKIE_DATE("Cookie updated", "Cookie 更新时间"), COOKIE_REMOVE("Delete Cookie", "删除 Cookie"),
     COOKIE_HINT("Paste Cookie header value", "粘贴 Cookie 请求头值"),
+    BILI_COOKIE_HINT("Paste SESSDATA value or Cookie", "粘贴 SESSDATA 值或 Cookie"),
+    BILI_GUIDE("How to import", "导入教程"),
+    BILI_GUIDE_TITLE("Import a Bilibili Cookie", "如何导入 B 站 Cookie"),
+    BILI_GUIDE_CLOSE("Got it", "知道了"),
+    BILI_GUIDE_PRIVACY("SESSDATA gives access to your session. Use only your own account. Never share the value or a screenshot.",
+        "SESSDATA 是登录凭据。只使用自己的账号，别把这个值或包含它的截图发给他人。"),
+    BILI_COOKIE_NOTE("Only SESSDATA is saved, encrypted on this device. Choose Cookie in download settings to access the quality available to your account.",
+        "仅在本机加密保存 SESSDATA。导入后可在下载设置中选择使用 Cookie，画质取决于账号权限。"),
+    BILI_COOKIE_DEFAULT("Use Cookie by default for Bilibili", "B 站默认使用 Cookie"),
+    ANONYMOUS("Anonymous", "匿名"),
+    BILI_COOKIE_BEST("Cookie · Best quality", "Cookie · 最高画质"),
     ABOUT("About Levia", "关于 Levia"), UPDATES("Check for updates", "检查更新"),
     RELEASES("All releases", "发布列表"), LATEST("Latest stable version", "最新正式版本"),
     LOOKING("Checking…", "正在检查…"), NEW_VERSION("Update available", "发现更新"),
@@ -89,6 +100,29 @@ enum class Label(val en: String, val zh: String) {
 class Strings(private val chinese: Boolean) {
     val appName get() = "Levia"
     operator fun get(label: Label) = if (chinese) label.zh else label.en
+
+    fun biliCookieGuide(android: Boolean): List<Pair<String, String>> = buildList {
+        add(choose("1. Sign in on a computer", "1. 在电脑上登录 B 站") to choose(
+            "Open www.bilibili.com in Chrome or Edge and sign in. Right-click the page and select Inspect, or press F12.",
+            "用 Chrome 或 Edge 打开 www.bilibili.com，登录自己的账号。右键网页选「检查」，或按 F12。"))
+        add(choose("2. Find SESSDATA", "2. 找到 SESSDATA") to choose(
+            "Open Application in DevTools. Under Storage, expand Cookies and select https://www.bilibili.com. Filter by SESSDATA. If it is missing, check that you are signed in and refresh.",
+            "在开发者工具中打开「应用」或「应用程序」（Application）。在「存储」下展开 Cookie，选 https://www.bilibili.com，搜索 SESSDATA。找不到时，确认已登录并刷新网页。"))
+        add(choose("3. Copy the original value", "3. 复制「值」这一列") to choose(
+            "Select the SESSDATA row for .bilibili.com. Copy the entire Value as shown, including escapes such as %2C. Leave URL decoding off. You can omit SESSDATA=.",
+            "选中域名为 .bilibili.com 的 SESSDATA 行，复制「值」（Value）列的完整内容。保留 %2C 等原始编码，不勾选网址解码。无需补上 SESSDATA=。"))
+        if (android) add(choose("On Android", "在 Android 上使用") to choose(
+            "Transfer the value privately between your own devices. If you already have a Netscape cookies.txt file, you can transfer it by USB and use “Import cookies.txt”. Delete temporary copies afterwards.",
+            "请仅在自己的设备间安全传递这个值。已有 Netscape 格式的 cookies.txt 时，也可以用 USB 传到手机，再点「导入 cookies.txt」。用完请删除临时副本。"))
+        add(choose("4. Save in Levia", "4. 在 Levia 中保存") to choose(
+            "Open “Advanced options · Cookie”, paste the value and select “Apply”. The update time confirms local storage. Levia checks the session when you use it.",
+            "展开「高级参数 · Cookie」，粘贴后点「应用」。出现「Cookie 更新时间」代表已在本机保存。选择使用 Cookie 时才会验证登录状态。"))
+        val panel = this@Strings[if (android) Label.DOWNLOAD_SETTINGS else Label.DETAILS]
+        val best = this@Strings[Label.BILI_COOKIE_BEST]
+        add(choose("5. Choose account quality", "5. 选择账号画质") to choose(
+            "Downloads stay anonymous by default. In “$panel”, select “$best” to refresh the available streams. Quality depends on the video and your account. If the session expires, sign in again and repeat these steps.",
+            "导入后仍默认匿名。在「$panel」中点「$best」重新获取画质列表。最高画质取决于视频和账号权限。若提示已过期，重新登录后再导入。"))
+    }
 
     fun stage(stage: Stage) = when (stage) {
         Stage.QUEUED -> choose("Queued", "等待中")

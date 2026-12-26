@@ -26,12 +26,19 @@ private fun MediaItem.audioTracks() = streams.filter {
     it.videoCodec == "none" && it.audioCodec != "none" && (it.audioCodec != null || website == Website.X)
 }
 
+// Bilibili's quality IDs include HDR and Dolby variants. Their numeric order
+// need not match pixel count. Stable ties preserve the extractor's ranking.
+private fun MediaItem.rankedStreams() = if (website != Website.BILIBILI) streams else
+    streams.sortedWith(compareBy<MediaStream> { it.videoCodec != "none" }
+        .thenBy { (it.width ?: 0).toLong() * (it.height ?: 0) }
+        .thenBy { it.shortSide }.thenBy { it.fps })
+
 fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.mediaId != null && options.mediaId != id) throw LeviaException(FailureCode.SELECTION)
     if (options.subtitle != null && options.subtitle !in subtitles) throw LeviaException(FailureCode.SUBTITLE)
     if (options.image != (type.kind == MediaKind.IMAGE)) throw LeviaException(FailureCode.SELECTION)
     if (options.image) return listOf(streams.singleOrNull() ?: throw LeviaException(FailureCode.SELECTION))
-    val streams = if (website != Website.DOUYIN) this.streams else this.streams.sortedWith(
+    val streams = if (website != Website.DOUYIN) rankedStreams() else this.streams.sortedWith(
         compareBy<MediaStream> { options.preferClean && it.watermark == Watermark.CLEAN }
             .thenBy { options.preferClean && it.watermark != Watermark.MARKED }
             .thenBy { it.shortSide }.thenBy { it.height }.thenBy { it.width }.thenBy { it.fps })
@@ -109,7 +116,7 @@ fun DownloadOptions.previewFormat(media: MediaItem): OutputFormat {
 
 fun MediaItem.choices(options: DownloadOptions): List<MediaStream> {
     val audio = audioTracks()
-    return if (options.output(this).audioOnly && audio.isNotEmpty()) audio.reversed() else streams.reversed()
+    return if (options.output(this).audioOnly && audio.isNotEmpty()) audio.reversed() else rankedStreams().reversed()
 }
 
 fun DownloadOptions.withStream(stream: MediaStream): DownloadOptions =

@@ -20,6 +20,7 @@ data class SitePreset(
     val format: OutputFormat? = null,
     val nameTemplate: String = "{title}",
     val preferClean: Boolean = true,
+    val useBiliCookie: Boolean = false,
 ) {
     init {
         require(nameTemplate.length in 1..160)

@@ -45,7 +45,8 @@ fun main() {
         val lock = channel.tryLock() ?: return
         lock.use {
             val pipeline = Pipeline(Files.createDirectories(root.resolve("work")), components(root),
-                WindowsFiles(::destination), DouyinCookies(root.resolve("douyin.dat"), WindowsProtection))
+                WindowsFiles(::destination), DouyinCookies(root.resolve("douyin.dat"), WindowsProtection),
+                SiteCookies(Website.BILIBILI, root.resolve("bilibili.dat"), WindowsProtection))
             TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3, appBuild = displayVersion,
                 lookupLog = LookupLog(root.resolve("lookups.dat"), WindowsProtection)).use { queue ->
                 application(exitProcessOnExit = false) {

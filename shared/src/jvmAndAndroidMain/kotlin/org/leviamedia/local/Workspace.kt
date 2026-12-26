@@ -70,6 +70,11 @@ class Workspace(
 
     private fun presetFor(site: Website) = presets.value[site] ?: site.defaultPreset()
 
+    private fun defaults(site: Website): DownloadOptions {
+        val preset = presetFor(site)
+        return preset.snapshot().copy(useCookie = site == Website.BILIBILI && preset.useBiliCookie)
+    }
+
     fun receive(value: String) {
         if (mutable.value.submitting) return
         resetInput(WebLinks.shareText(value))
@@ -168,7 +173,16 @@ class Workspace(
 
     fun selectPage() = mutable.update { it.toggleRange() }
 
-    fun configure(index: Int? = null, offset: Int = 0) = resolve(index, offset, true)
+    fun configure(index: Int? = null, offset: Int = 0) {
+        val current = panel.value
+        resolve(index, offset, true, cookie = current.options.useCookie.takeIf { current.selection?.website == Website.BILIBILI })
+    }
+
+    fun biliIdentity(useCookie: Boolean) {
+        val current = panel.value
+        if (current.selection?.website != Website.BILIBILI || current.submitting) return
+        resolve(current.options.mediaIndex, current.offset, true, cookie = useCookie)
+    }
 
     fun retryDouyin(web: Boolean = panel.value.options.webParser, cookie: Boolean = panel.value.options.useCookie) =
         resolve(null, 0, true, web = web, cookie = cookie)
@@ -179,13 +193,21 @@ class Workspace(
     }
 
     private fun resolve(index: Int?, offset: Int, show: Boolean, debounce: Long = 0,
-                        web: Boolean? = null, cookie: Boolean = false, quick: Boolean = false) {
+                        web: Boolean? = null, cookie: Boolean? = null, quick: Boolean = false) {
         if (mutable.value.submitting) return
         val source = mutable.value.selection ?: WebLinks.parse(mutable.value.text).singleOrNull()
             ?: return problem(FailureCode.INVALID_LINK)
         cancelPreview()
         val douyin = source.website == Website.DOUYIN
-        val options = presetFor(source.website).snapshot().copy(mediaIndex = index, webParser = web ?: douyin, useCookie = cookie)
+        val preset = defaults(source.website)
+        val base = when {
+            source.website != Website.BILIBILI || cookie == null -> preset
+            cookie && !mutable.value.options.useCookie -> mutable.value.options.withQuality(Quality.BEST)
+                .copy(mediaId = null, subtitle = null)
+            cookie == mutable.value.options.useCookie -> mutable.value.options.copy(mediaId = null, streams = emptyList(), subtitle = null)
+            else -> preset
+        }
+        val options = base.copy(mediaIndex = index, webParser = web ?: douyin, useCookie = cookie ?: base.useCookie)
         mutable.update { it.copy(loading = true, useDefaults = false, offset = offset, selection = source, item = null, poster = null, configuring = show,
             options = options, problem = null, requests = emptyList()) }
         lookup = scope.launch {
@@ -196,7 +218,7 @@ class Workspace(
                         it.copy(requests = Diagnostics.record(it.requests, row))
                     }
                 }
-                val session = if (!douyin && preconnect && offset == 0) queue.prepare(source, index, saved.value, trace) else null
+                val session = if (!douyin && preconnect && offset == 0) queue.prepare(source, options, saved.value, trace) else null
                 prepared = session
                 val (media, cover) = session?.ready?.await() ?: (queue.details(source, index, offset, trace, options) { canonical ->
                     if (isActive && douyin) mutable.update { if (it.selection == source) it.copy(selection = canonical) else it }
@@ -277,7 +299,7 @@ class Workspace(
                 } else {
                     val tasks = links.map { link ->
                         val chosen = when {
-                            current.selection == null -> presetFor(link.website).snapshot()
+                            current.selection == null -> defaults(link.website)
                             link.website == Website.DOUYIN -> options.pin(requireNotNull(current.item))
                             else -> options
                         }

@@ -24,6 +24,8 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
         if (panel.problem != null) item { Text(strings.error(requireNotNull(panel.problem))) }
         if (panel.problem != null && panel.item == null && panel.selection?.website == Website.DOUYIN)
             item { ParserActions(workspace, panel, strings) }
+        if (panel.selection?.website == Website.BILIBILI)
+            item { BiliIdentity(workspace, panel, strings) }
         if (panel.loading) {
             item { Text(strings.stage(Stage.RESOLVING)) }
         } else if (media != null) {

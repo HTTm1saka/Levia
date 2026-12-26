@@ -117,6 +117,10 @@ def tunnel_route(address):
 
 
 BILI_SHORT = {"b23.tv", "bili2233.cn"}
+BILI_NAV = "https://api.bilibili.com/x/web-interface/nav"
+BILI_PLAY = "https://api.bilibili.com/x/player/wbi/playurl"
+BILI_EPISODE = "https://api.bilibili.com/pgc/player/web/v2/playurl"
+BILI_AUTH_ENDPOINTS = {BILI_NAV, BILI_PLAY, BILI_EPISODE}
 BILI_AKAMAI = "upos-hz-mirrorakam.akamaized.net"
 TRACE_VERSION = None
 DY_TRACE = False
@@ -598,6 +602,19 @@ def page_playback(state, payload, bvid, cid):
     return data
 
 
+def bili_validate_session(client):
+    from yt_dlp.networking import Request
+    with client.urlopen(Request(BILI_NAV, headers={"Referer": "https://www.bilibili.com/"})) as response:
+        payload = json.loads(response.read(262144))
+    data = payload.get("data") or {}
+    if payload.get("code") == -101 or data.get("isLogin") is False:
+        raise BlockedConnection("COOKIE_INVALID")
+    if payload.get("code") != 0 or data.get("isLogin") is not True:
+        raise BlockedConnection("UNAVAILABLE")
+    # Reuse the public part of nav for the bundled extractor's normal API request.
+    return {"code": 0, "data": {"wbi_img": data["wbi_img"]}}
+
+
 def install_bili_page_fallback():
     from yt_dlp.extractor.bilibili import BiliBiliIE
     from yt_dlp.utils import ExtractorError
@@ -622,10 +639,14 @@ def install_bili_page_fallback():
         return value if isinstance(value, dict) else {}
 
     def pages(ie, url, video_id, *args, **kwargs):
+        if url == BILI_NAV and getattr(ie._downloader, "bili_nav", None):
+            return ie._downloader.bili_nav
         if url != "https://api.bilibili.com/x/player/pagelist" or kwargs.get("fatal") is not False:
             result = download_json(ie, url, video_id, *args, **kwargs)
             if isinstance(url, str) and url.startswith("https://api.bilibili.com/") and isinstance(result, dict):
                 code = result.get("code")
+                if url == BILI_PLAY and code == -101 and getattr(ie._downloader, "bili_nav", None):
+                    raise BlockedConnection("COOKIE_INVALID")
                 if type(code) is int:
                     annotate("bili_code_negative" if code < 0 else None, bili_code_abs=abs(code))
             return result
@@ -648,8 +669,19 @@ def install_bili_page_fallback():
             return None
 
     def playback(ie, bvid, cid, headers=None, query=None, **kwargs):
+        # Ask for the full DASH ladder on the initial call. Keep explicit
+        # legacy per-quality requests and the original TLS fallback predicate.
+        request_query = (dict(query, qn=127, fourk=1, fnval=4048)
+                         if query == {"try_look": 1} else query)
+        authenticated = bool(getattr(ie._downloader, "bili_nav", None))
+        if authenticated:
+            # The cookie never enters yt-dlp's global jar. Explicitly request
+            # account playback and never substitute anonymous page data.
+            request_query = dict(request_query or {})
+            request_query.pop("try_look", None)
+            kwargs["fatal"] = True
         try:
-            result = playinfo(ie, bvid, cid, headers=headers, query=query, **kwargs)
+            result = playinfo(ie, bvid, cid, headers=headers, query=request_query, **kwargs)
             if result:
                 annotate("play_api")
             return result
@@ -657,16 +689,17 @@ def install_bili_page_fallback():
             reason = trace_reason(error)
             if not reason.startswith("TLS_") or query != {"try_look": 1}:
                 raise
-            data = page_playback(embedded(ie, "__INITIAL_STATE__", bvid),
-                                 embedded(ie, "__playinfo__", bvid), bvid, cid)
-            if data:
-                return data
+            if not authenticated:
+                data = page_playback(embedded(ie, "__INITIAL_STATE__", bvid),
+                                     embedded(ie, "__playinfo__", bvid), bvid, cid)
+                if data:
+                    return data
             if reason != "TLS_EOF":
                 raise
         # One fresh request for a prematurely closed connection, same TLS and proxy policy.
         annotate("api_retry_eof")
         try:
-            result = playinfo(ie, bvid, cid, headers=headers, query=query, **kwargs)
+            result = playinfo(ie, bvid, cid, headers=headers, query=request_query, **kwargs)
         except ExtractorError:
             annotate("api_retry_failed")
             raise
@@ -1169,10 +1202,21 @@ def dy_extract(client, url, args):
     return info
 
 
-def configure_engine(douyin=False, cookie=""):
+def configure_engine(douyin=False, cookie="", bili_cookie=""):
     from yt_dlp import YoutubeDL
     from yt_dlp.extractor.bilibili import BilibiliBaseIE
     from yt_dlp.networking import Request
+    if bili_cookie:
+        from yt_dlp.extractor.bilibili import BiliBiliBangumiIE
+        search_json = BiliBiliBangumiIE._search_json
+
+        def episode_json(ie, pattern, *args, **kwargs):
+            # The page is anonymous. Let the extractor use its playback API.
+            if pattern == r'playurlSSRData\s*=' and getattr(ie._downloader, "bili_nav", None):
+                return None
+            return search_json(ie, pattern, *args, **kwargs)
+
+        BiliBiliBangumiIE._search_json = episode_json
     original_formats = BilibiliBaseIE.extract_formats
 
     def extract_formats(ie, play_info):
@@ -1260,6 +1304,8 @@ def configure_engine(douyin=False, cookie=""):
             raise
         if result is not None:
             result._levia_parent = parent
+            if bili_cookie:
+                result.remove_header("Cookie")
             if douyin:
                 result._dy_hops = hops + 1
                 result.remove_header("Cookie")
@@ -1273,6 +1319,8 @@ def configure_engine(douyin=False, cookie=""):
 
     class LeviaDL(YoutubeDL):
         dy_has_cookie = bool(cookie)
+        bili_nav = None
+        bili_session = bili_cookie
 
         def __init__(self, *args, **kwargs):
             self.bili_backups = {}
@@ -1289,6 +1337,15 @@ def configure_engine(douyin=False, cookie=""):
 
         def checked_open(self, request):
             url = request if isinstance(request, str) else request.url
+            if bili_cookie:
+                request = Request(url) if isinstance(request, str) else request.copy()
+                request.headers.pop("Cookie", None)
+                if (self.bili_session and request.method == "GET" and request.data is None and
+                        url.partition("?")[0] in BILI_AUTH_ENDPOINTS and
+                        (url == BILI_NAV or self.bili_nav)):
+                    from yt_dlp.cookies import YoutubeDLCookieJar
+                    request.extensions["cookiejar"] = YoutubeDLCookieJar()
+                    request.headers["Cookie"] = self.bili_session
             if douyin:
                 target = dy_url(url)
                 if isinstance(request, str):
@@ -1776,7 +1833,9 @@ def main():
     parser.add_argument("js_runtime")
     parser.add_argument("action", choices=("version", "resolve", "download", "acquire"))
     parser.add_argument("format_id", nargs="?")
-    parser.add_argument("--douyin", action="store_true")
+    sites = parser.add_mutually_exclusive_group()
+    sites.add_argument("--douyin", action="store_true")
+    sites.add_argument("--bili-cookie", action="store_true")
     parser.add_argument("--web", action="store_true")
     parser.add_argument("--auto-quality", action="store_true")
     parser.add_argument("--title", action="store_true")
@@ -1806,7 +1865,10 @@ def main():
     url = sys.stdin.readline(8194).rstrip("\n")
     protect_network()
     cookie = sys.stdin.readline(16386).rstrip("\n") if args.douyin else ""
-    engine = configure_engine(args.douyin, cookie)
+    bili_cookie = sys.stdin.readline(16386).rstrip("\n") if args.bili_cookie else ""
+    if args.bili_cookie and not re.fullmatch(r"SESSDATA=[!-:<-~]{1,16375}", bili_cookie):
+        raise BlockedConnection("COOKIE_INVALID")
+    engine = configure_engine(args.douyin, cookie, bili_cookie)
     install_bili_page_fallback()
     evidence = capture_x_media()
     workspace = Path.cwd()
@@ -1855,6 +1917,8 @@ def main():
         options["format"] = lambda ctx: [{}]
         options["progress_hooks"] = [progress]
     with engine(options) as downloader:
+        if args.bili_cookie:
+            downloader.bili_nav = bili_validate_session(downloader)
         if args.thumbnail and args.douyin:
             import base64
             with downloader.urlopen(url) as response:
@@ -1875,6 +1939,8 @@ def main():
                 info = entries[args.index - 1]
         else:
             info = downloader.extract_info(remote_url(url), download=False)
+            downloader.bili_nav = None
+            downloader.bili_session = None
         if info is None:
             emit("error", "UNAVAILABLE")
             return 1

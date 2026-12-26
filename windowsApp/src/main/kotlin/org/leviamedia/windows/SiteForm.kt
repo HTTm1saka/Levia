@@ -43,8 +43,8 @@ fun SiteForm(workspace: Workspace, strings: Strings) {
                 Command(title, preset.format == format) { workspace.preset(site, next) }
             }
         }
-        if (site == Website.DOUYIN) {
-            DouyinSettings(workspace, strings, preset)
+        if (site == Website.DOUYIN || site == Website.BILIBILI) {
+            key(site) { CookieSettings(workspace, strings, site, preset) }
         }
         if (site == Website.X) {
             Text("yyyyMMddHHmm")

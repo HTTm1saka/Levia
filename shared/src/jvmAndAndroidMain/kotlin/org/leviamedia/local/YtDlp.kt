@@ -42,18 +42,21 @@ import org.leviamedia.core.Watermark
 class YtDlp(private val components: LocalComponents, private val settings: EngineSettings = EngineSettings(),
             private val trace: ((RequestTrace) -> Unit)? = null) {
     internal var onCanonical: ((SourceLink) -> Unit)? = null
-    internal var douyinOptions = DownloadOptions()
-    internal var cookies: DouyinCookies? = null
+    internal var options = DownloadOptions()
+    internal var cookies: SiteCookies? = null
 
     private fun source(link: SourceLink): List<String> {
-        if (link.website != Website.DOUYIN) return listOf(link.url)
-        val header = if (douyinOptions.useCookie) cookies?.header() ?: throw LeviaException(FailureCode.COOKIE_INVALID) else ""
+        val bili = link.website == Website.BILIBILI && options.useCookie
+        if (!bili && link.website != Website.DOUYIN) return listOf(link.url)
+        val header = if (options.useCookie) cookies?.takeIf { it.site == link.website }?.header()
+            ?: throw LeviaException(FailureCode.COOKIE_INVALID) else ""
+        if (bili) return listOf(link.url + "\n" + header, "--bili-cookie")
         return buildList {
             add(link.url + "\n" + header)
             add("--douyin")
-            if (douyinOptions.webParser) add("--web")
-            if (douyinOptions.streams.isEmpty()) add("--auto-quality")
-            if ("{title}" in douyinOptions.nameTemplate) add("--title")
+            if (options.webParser) add("--web")
+            if (options.streams.isEmpty()) add("--auto-quality")
+            if ("{title}" in options.nameTemplate) add("--title")
         }
     }
 

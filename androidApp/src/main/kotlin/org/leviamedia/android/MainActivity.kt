@@ -333,6 +333,8 @@ internal fun Configuration(workspace: Workspace, panel: Panel, strings: Strings)
         panel.problem?.let { item { Text(strings.error(it)) } }
         if (panel.problem != null && panel.item == null && panel.selection?.website == Website.DOUYIN)
             item { ParserActions(workspace, panel, strings) }
+        if (panel.selection?.website == Website.BILIBILI)
+            item { BiliIdentity(workspace, panel, strings) }
         if (panel.loading) item {
             Text(strings.stage(Stage.RESOLVING))
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
