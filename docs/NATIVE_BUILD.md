@@ -1,5 +1,7 @@
 # Levia 本地构建
 
+Windows 运行和打包任务会调用 `scripts/Prepare-Playback.ps1`，需要 PowerShell 7、Windows .NET Framework 4.x 的 x64 C# 编译器和首次下载 WebView2 SDK 所需的网络连接。离线构建前可先执行该脚本准备缓存。抖音浏览器兜底使用系统 WebView2 Runtime。详见 [ADR 0010](adr/0010-douyin-browser.md)。
+
 在项目根目录使用 Python 3.10+ 执行 `python scripts/restore-native.py`。本机的 `build/levia/runtime-inputs.zip` SHA-256 为 `625e5be84cdf888cf4fda307f817abbc081cccb3f810ed844250e5fcc1166b55`。可用第一个参数指定其他路径。脚本按 scripts/native-inputs.sha256 校验全部 18 个文件后恢复三个 AAR、14 个 Windows 组件及旧版声明包。会替换同路径不同内容的文件，请先另存自行编译的版本。
 
 二进制输入未入库。干净检出需另备本地归档。CI 支持仓库变量 LEVIA_RUNTIME_URL 指向同内容的 HTTPS 归档，目前未发布归档、未配置远端，直接运行可能缺少输入。不要在变量中放入凭据。

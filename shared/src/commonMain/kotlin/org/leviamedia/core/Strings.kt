@@ -5,6 +5,7 @@ package org.leviamedia.core
 enum class Label(val en: String, val zh: String) {
     DOUYIN("Douyin", "抖音"), CLEAN_SOURCE("No watermark", "无水印"), MARKED("Watermarked", "有水印"),
     MARK_UNKNOWN("Watermark unknown", "水印状态未知"), PREFER_CLEAN("Prefer unwatermarked", "无水印优先"),
+    BROWSER_SOURCE("Browser playback · watermark unverified", "浏览器播放版 · 水印未确认"),
     NO_CLEAN("No confirmed unwatermarked source", "未找到明确无水印的版本"),
     IMAGE_ITEM("Image", "图片"), VIDEO_ITEM("Video", "视频"), MISSING_ITEM("Unavailable", "不可用"),
     SWITCH_PARSER("Switch parser", "切换解析方式"), USE_COOKIE("Use imported Cookie", "使用已导入的 Cookie"),
@@ -193,6 +194,7 @@ class Strings(private val chinese: Boolean) {
             when (pair.first().watermark) {
                 Watermark.MARKED -> return choose("The selected video has a watermark.", "当前选中的视频源带水印。")
                 Watermark.UNKNOWN -> return choose("The selected video may have a watermark.", "当前视频源无法确认是否带水印。")
+                Watermark.BROWSER -> return this[Label.BROWSER_SOURCE]
                 Watermark.CLEAN -> Unit
             }
         }

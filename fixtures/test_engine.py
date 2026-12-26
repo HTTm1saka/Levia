@@ -15,6 +15,56 @@ from yt_dlp.extractor.twitter import TwitterIE
 
 
 class EngineTests(unittest.TestCase):
+    def test_browser_playback_validates_identity_and_fails_closed(self):
+        import io
+        from types import SimpleNamespace
+        engine = levia_engine
+        url = "https://www.douyin.com/video/321"
+        args = SimpleNamespace(browser=True, action="resolve")
+        client = SimpleNamespace(dy_has_cookie=False)
+        src = "https://www.iesdouyin.com/aweme/v1/playwm/?video_id=sample123&ratio=720p&line=0"
+        data = dict(src=src, width=320, height=240, duration=4000, originalMs=1000, uri="sample123")
+
+        def resolve(row, html=""):
+            with patch.object(sys, "stdin", io.StringIO(engine.json.dumps(row))), patch.object(sys, "stdout", io.StringIO()):
+                return engine.dy_web_video(client, html, "321", url, args)
+
+        with patch.object(engine, "dy_probe", return_value=((320, 240), {"dy_audio_ms": 1000})) as probe:
+            item = resolve(data)
+            self.assertEqual("CLEAN", item["formats"][0]["watermark"])
+            self.assertIn("aweme.snssdk.com/aweme/v1/play/", probe.call_args.args[1])
+            self.assertNotIn("snssdk", str(engine.safe_media(item, {})))
+            direct = dict(data, src="https://a.douyinvod.com/clip?token=sentinel", duration=1000)
+            self.assertEqual("BROWSER", resolve(direct)["formats"][0]["watermark"])
+            self.assertNotIn("sentinel", str(engine.safe_media(resolve(direct), {})))
+            for bad in (None, dict(data, uri="other1234"), dict(data, width=720),
+                        dict(data, src=src + "&signature=sentinel"), dict(direct, duration=3000),
+                        dict(direct, src="https://localhost/clip"), dict(direct, src="blob:https://a.douyinvod.com/clip"),
+                        dict(direct, src=direct["src"] + "&wm=1")):
+                with self.assertRaises(engine.BlockedConnection):
+                    resolve(bad)
+
+    def test_browser_skips_clean_restricted_and_authenticated_media(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(browser=True, action="resolve")
+        client = SimpleNamespace(dy_has_cookie=False)
+        def resolve(video):
+            detail = {"aweme_id": "321", "video": video}
+            html = "<script>window._ROUTER_DATA=" + levia_engine.json.dumps(detail) + "</script>"
+            return levia_engine.dy_web_video(client, html, "321", "https://www.douyin.com/video/321", args)
+        with patch.object(levia_engine, "dy_browser_format", return_value=None) as browser:
+            addr = {"url_list": ["https://a.douyinvod.com/clip"], "has_watermark": False}
+            resolve({"play_addr": addr})
+            with self.assertRaises(levia_engine.BlockedConnection):
+                resolve({"play_addr": addr, "is_drm": True})
+            client.dy_has_cookie = True
+            addr["has_watermark"] = True
+            resolve({"play_addr": addr})
+            browser.assert_not_called()
+            client.dy_has_cookie = False
+            self.assertEqual("MARKED", resolve({"play_addr": addr})["formats"][0]["watermark"])
+            browser.assert_called_once()
+
     def test_douyin_proxy_is_scoped_to_validated_target(self):
         with patch.object(levia_engine, "ROUTE_PIPE", True), patch.object(
                 levia_engine, "system_route", return_value="loopback 127.0.0.1 7890"):

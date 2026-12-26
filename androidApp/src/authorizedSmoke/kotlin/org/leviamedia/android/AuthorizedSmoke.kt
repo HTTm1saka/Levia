@@ -12,6 +12,19 @@ import org.leviamedia.local.*
 
 /** Local-only. Install with -PauthorizedSmoke -PdeviceSuite -PemulatorTest, send one authorized URL over stdin. */
 class AuthorizedSmoke {
+    @Test fun douyinBrowser() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName.endsWith(".integration"))
+        val input = context.filesDir.resolve("authorized-input")
+        val id = try { input.readText().trim() } finally { input.delete() }
+        check(id.matches(Regex("[0-9]{1,24}")))
+        val result = prepareComponents(context).browserPlayback!!.invoke(id)
+        checkNotNull(result) { "No active video returned by Android WebView" }
+        val row = org.json.JSONObject(result)
+        check(row.getString("src").startsWith("https://"))
+        check(row.getInt("width") > 0 && row.getInt("height") > 0 && row.getInt("duration") > 0)
+    }
+
     @Test fun animatedX() = sampleTest(Website.X)
     @Test fun biliVideo() = sampleTest(Website.BILIBILI)
     @Test fun youtubeVideo() = sampleTest(Website.YOUTUBE)

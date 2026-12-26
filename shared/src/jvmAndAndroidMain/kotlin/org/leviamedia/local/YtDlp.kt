@@ -55,6 +55,12 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
             add(link.url + "\n" + header)
             add("--douyin")
             if (options.webParser) add("--web")
+            val pinned = options.streams.singleOrNull()?.startsWith("browser_") == true
+            if (components.browserPlayback != null && !options.useCookie && options.webParser &&
+                (pinned || (options.preferClean && options.streams.isEmpty()))) {
+                add("--browser")
+                if (pinned) add("--browser-pinned")
+            }
             if (options.streams.isEmpty()) add("--auto-quality")
             if ("{title}" in options.nameTemplate) add("--title")
         }
@@ -142,7 +148,18 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
         ) + arguments.drop(1) + (if (trace != null && action != "version") listOf("--trace") else emptyList()) +
             settings.tokens(EngineOption.RATE, EngineOption.TIMEOUT, EngineOption.FRAGMENTS)
         var downloading = action == "download"
-        val exit = components.processes.execute(components.python, command, directory, if (action in setOf("download", "acquire")) 3_600_000 else 120_000, arguments.firstOrNull(), select) { line ->
+        val callback: (suspend (String) -> String)? = if ("--browser" !in arguments) select else { data ->
+            if (data.startsWith("browser:")) {
+                val id = data.removePrefix("browser:")
+                val answer = try {
+                    if (id.matches(Regex("[0-9]{1,24}"))) components.browserPlayback?.invoke(id) else null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) { null }
+                answer?.takeIf { it.length <= 12000 && '\n' !in it && '\r' !in it } ?: "null"
+            } else select?.invoke(data) ?: "null"
+        }
+        val exit = components.processes.execute(components.python, command, directory, if (action in setOf("download", "acquire")) 3_600_000 else 120_000, arguments.firstOrNull(), callback) { line ->
             if (line.startsWith("LEVIA:")) {
                 val message = Json.parseToJsonElement(line.removePrefix("LEVIA:")).jsonArray
                 when (message[0].jsonPrimitive.content) {

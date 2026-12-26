@@ -25,7 +25,7 @@ data class MediaType(val kind: MediaKind, val evidence: String? = null) {
 }
 
 @Serializable
-enum class Watermark(val label: Label) { CLEAN(Label.CLEAN_SOURCE), MARKED(Label.MARKED), UNKNOWN(Label.MARK_UNKNOWN) }
+enum class Watermark(val label: Label) { CLEAN(Label.CLEAN_SOURCE), MARKED(Label.MARKED), UNKNOWN(Label.MARK_UNKNOWN), BROWSER(Label.BROWSER_SOURCE) }
 
 @Serializable
 data class MediaStream(

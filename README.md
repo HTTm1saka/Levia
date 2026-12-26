@@ -6,31 +6,33 @@
 本地处理 · 无广告 · 零遥测 · 无需注册</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.7"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## 下载 Levia 0.2.7
+## 下载 Levia 0.2.8
 
 | 系统 | 安装包 | 签名 |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.7/Levia-0.2.7-arm64.apk) | 调试证书签名，已关闭调试，版本码 21 |
-| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.7/Levia-0.2.7-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
+| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-arm64.apk) | 调试证书签名，已关闭调试，版本码 22 |
+| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
 
-[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v0.2.7/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.7)
+[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8)
 
 在「关于」页可手动检查更新。Android 签名不一致时无法覆盖安装，卸载会删除应用私有数据，请先备份。
 
-## 0.2.7 更新 · 抖音分享链接
+## 0.2.8 更新 · 抖音内置浏览器兜底
 
-部分分享链接带有 `logo_name=aweme_diversion_search`，旧版会漏掉同一作品的公开播放版。新版能识别这个参数，仍会校验播放 ID，并保留原分享版供手动选择。
+当普通解析找不到无水印版本时，Levia 可以自动在内置浏览器中打开抖音公开分享页，检查播放器实际使用的视频源。即使网页播放的是带水印版本，Levia 也会在播放 ID 匹配且参数可验证时尝试同一视频的公开播放版。
 
-1. 复制整段抖音分享文案或短链，粘贴到 Levia 新建任务。旧任务会保留之前选定的版本。
-2. 开启「无水印优先」，选择「最高画质」和自动选流。若同一播放组的另一档有更高码率的兼容 AAC 音轨，Levia 会提示下载两个版本并在本地合并为一个文件。
-3. 确认所选版本再保存。没有合适的播放版时，自动选流可能回退到水印状态未知或带水印的版本。已嵌入画面的标记会保留。
+1. **新建任务**　粘贴抖音分享文案或短链，使用默认网页解析和匿名访问。旧任务保留原先选定的版本。
+2. **自动选流**　开启「无水印优先」并选择「最高画质」。如果同一播放组有更高码率的兼容 AAC 音轨，Levia 会提示下载两个版本并在本地合并为一个文件。
+3. **保存前核对来源**　「浏览器播放版 · 水印未确认」表示播放器使用了这条视频流，画面中仍可能有水印。如果浏览器超时或没有合适的播放版，Levia 会保留原有选项，自动选流可能选到带水印的版本。作者嵌入画面的标记会保留。
+
+关闭「无水印优先」可停用新任务的自动浏览器兜底。图集和使用导入 Cookie 的解析不会启动浏览器。Android 使用独立的系统 WebView，Windows 需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。浏览器会直接访问抖音并加载媒体，可能增加等待时间和流量。下载时会重新打开已选的浏览器来源，以获取有效地址。详见[浏览器实现与隐私说明](docs/adr/0010-douyin-browser.md)。
 
 ## 把 X 动图存成循环 GIF
 
@@ -78,6 +80,8 @@ Android 可在「设置 → 网站预设 → BILIBILI」选择「网页登录 B 
 ```powershell
 python scripts/restore-native.py
 ```
+
+Windows 运行和打包任务会自动调用 `scripts/Prepare-Playback.ps1`，使用 .NET Framework 4.x 的 x64 C# 编译器构建浏览器组件。首次运行会下载并校验 WebView2 SDK。离线构建前可提前运行该脚本。
 
 <details>
 <summary>展开 Android 和 Windows 构建、测试与打包命令</summary>

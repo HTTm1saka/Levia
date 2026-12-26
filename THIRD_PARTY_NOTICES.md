@@ -1,5 +1,7 @@
 # 第三方组件登记与待审事项
 
+Windows 抖音播放兜底使用 [Microsoft.Web.WebView2 1.0.2903.40](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40) 的 .NET Framework 绑定和 x64 加载器。版权归 Microsoft Corporation 所有。随包的 `components/playback/LICENSE.txt` 与 `NOTICE.txt` 包含许可及第三方声明。WebView2 Runtime 由系统提供。见 [ADR 0010](docs/adr/0010-douyin-browser.md)。
+
 > 当前开发版的 Next 和 FFmpeg 9.1 组件变动、依赖来源及待核验分发材料见 [原生构建说明](docs/NATIVE_BUILD.md)。以下 Beta 清单仅供历史核对。
 
 ## Levia 0.1.0 Beta

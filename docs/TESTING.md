@@ -1,5 +1,17 @@
 # 测试与验收标准（R30=B）
 
+## 0.2.8 发布构建（2026-12-26）
+
+DeepSeek Harness 使用本地 `build/release-028/build.ps1` 运行 `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 和 `./gradlew.bat --offline --no-daemon --console=plain --max-workers=3 -Pcompact -PleviaOutputBase=levia-028-stable :shared:jvmTest --rerun :shared:testAndroidHostTest --rerun :windowsApp:test --rerun :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue`。全部通过，Lint 0 错误、22 条警告。`./scripts/Test-Windows.ps1 -AppRoot windowsApp/build/levia-028-stable/main/app` 启动退出正常。
+
+本地 `build/release-028/verify.ps1` 验证 APK 和 Windows 分发目录的下载引擎及播放脚本与源码一致，Windows 浏览器辅助程序、绑定、加载器和许可文件齐全。Android ARM64 版本码 22，调试证书与 0.2.7 一致，已关闭调试。Windows MSI 未签名，升级码与 0.2.7 一致。下方浏览器联网测试使用发布前的本地测试包。本轮未验证 Android 真机、Windows 安装或双端覆盖升级。
+
+## 抖音内置浏览器（本地测试包，2026-12-26）
+
+- DeepSeek Harness 执行 `./.raven-dev/python/python.exe -B fixtures/test_engine.py -v` 和 `./gradlew.bat --offline --console=plain --max-workers=3 -Pcompact -PleviaOutputBase=levia-browser :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test --rerun :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable --continue`。Python 41、共享 JVM 39、Android 主机 18（复用已有结果）、Windows 16 项通过。Lint 0 错误、22 条警告。Windows 分发目录启动退出正常。Windows 离线夹具验证预览、重新打开已选来源、传输及临时地址不入队列。
+- 三条授权作品的普通解析都取得了抽帧未见抖音水印的文件。单独在 Windows 调用 WebView2，模拟静态数据不可用，三条都曾取得与普通解析逐字节一致的文件，部分尝试超时，重试后成功。测试使用独立 HTTP 客户端读取候选，未通过完整桌面 UI 运行三次下载。没有普通解析实际失败的样本，不能估计兜底增益。
+- `-PdeviceSuite -PemulatorTest -PauthorizedSmoke` 下，在只读 Android 12 x86_64 模拟器运行 `AuthorizedSmoke#douyinBrowser`，从一条授权作品取得实际播放地址、尺寸和时长。测试从集成包私有 files/authorized-input 读取数字作品 ID 并删除。未验证 Android 真机或完整联网落盘。Windows ZIP 和 ARM64 APK 为本地测试包，未发布。
+
 ## 抖音分享链接（0.2.7，2026-12-26）
 
 - 公开分享页的无签名播放地址仅额外识别单个 `logo_name=aweme_diversion_search`。原分享地址保持不变，派生播放地址移除此字段。离线测试覆盖重复值、空值、其他值、附带签名和播放 ID 不匹配。一个授权样本返回 576×768 的公开播放版，抽查五帧未见平台水印。未验证全部作品或真机下载。

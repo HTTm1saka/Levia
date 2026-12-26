@@ -31,8 +31,33 @@ fun components(privateRoot: Path): LocalComponents {
         bin.resolve("ffprobe.exe"),
         bridge,
         windowsProcesses(environment), onePass = true,
+        browserPlayback = { id -> readPlayback(root.resolve("playback/Playback.exe"), id) },
     )
 }
+
+private suspend fun readPlayback(helper: Path, id: String): String? =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!Files.isRegularFile(helper)) return@withContext null
+        val temp = Files.createTempDirectory("levia-playback-")
+        try {
+            val env = System.getenv().filterKeys { it.lowercase() in setOf(
+                "systemroot", "windir", "localappdata", "appdata", "userprofile", "programfiles",
+                "programfiles(x86)", "programdata", "path"
+            ) }
+            var result: String? = null
+            val code = windowsProcesses(env).execute(helper, emptyList(), temp, 21000, id) {
+                if (it.startsWith("{") && it.length <= 12000) result = it
+            }
+            result.takeIf { code == 0 }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                for (attempt in 1..8) {
+                    if (temp.toFile().deleteRecursively()) break
+                    kotlinx.coroutines.delay(150)
+                }
+            }
+        }
+    }
 
 fun windowsProcesses(environment: Map<String, String>) = LocalProcesses(environment) { process ->
     process.descendants().use { children -> children.forEach { it.destroyForcibly() } }

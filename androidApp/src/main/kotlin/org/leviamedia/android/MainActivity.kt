@@ -32,6 +32,12 @@ import org.leviamedia.core.Strings
 import org.leviamedia.local.*
 
 class LeviaApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        if (Application.getProcessName().endsWith(":playback")) {
+            android.webkit.WebView.setDataDirectorySuffix("douyin_playback")
+        }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val queue by lazy { scope.async { createQueue(this@LeviaApplication) } }
 }

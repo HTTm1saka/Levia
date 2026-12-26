@@ -1151,6 +1151,102 @@ def dy_transfer(client, stream, rate):
             raise BlockedConnection("NETWORK")
 
 
+def dy_browser_format(client, work_id, video, formats):
+    # A second, anonymous playback session. Never send the share URL, headers or
+    # credentials to the renderer, or publish its temporary media URL as metadata.
+    if not re.fullmatch(r"[0-9]{1,24}", work_id):
+        return None
+    try:
+        with route_lock:
+            print("LEVIA_SELECT:browser:" + work_id, flush=True)
+            row = json.loads(sys.stdin.readline(16385))
+        if not isinstance(row, dict):
+            return None
+        url = row.get("src")
+        if not isinstance(url, str) or len(url) > 8192 or re.search(r"[\s\\\x00-\x1f\x7f]", url):
+            return None
+        parsed = dy_url(url)
+        from urllib.parse import parse_qs
+        fields = parse_qs(parsed.query, keep_blank_values=True)
+        addr = video.get("play_addr") or video.get("playAddr") or {}
+        expected = addr.get("uri") if isinstance(addr, dict) else None
+        if expected and row.get("uri") and expected != row["uri"]:
+            return None
+        expected = expected or row.get("uri")
+        if not video and not expected:
+            return None
+        derived = parsed.path == "/aweme/v1/playwm/"
+        if derived:
+            if parsed.netloc not in ("www.iesdouyin.com", "aweme.snssdk.com"):
+                return None
+            # Only the same validated, unsigned public record accepted by the static parser.
+            url = dy_public_playback({"uri": expected}, parsed._replace(netloc="aweme.snssdk.com").geturl())
+            if not url:
+                return None
+        elif (parsed.fragment or "playwm" in parsed.path.lower() or "logo_name" in fields
+              or any(k in fields and fields[k] != ["0"] for k in ("watermark", "wm", "has_watermark"))
+              or any(f.get("url") == url and f.get("watermark") == "MARKED" for f in formats)):
+            return None
+        elif not dy_video_cdn(parsed.hostname or ""):
+            if (parsed.hostname != "aweme.snssdk.com" or parsed.path != "/aweme/v1/play/"
+                    or not expected or fields.get("video_id") != [expected]):
+                return None
+        if expected and "video_id" in fields and fields["video_id"] != [expected]:
+            return None
+        ms = row.get("duration")
+        if type(ms) is not int or ms <= 0:
+            return None
+        duration = video.get("duration") or row.get("originalMs")
+        if derived and type(duration) is int and duration > 0:
+            # The marked share rendition may have an extra promotional tail.
+            ms = duration
+        elif type(duration) is int and duration > 0 and abs(duration - ms) > 500:
+            return None
+        probe = dy_probe(client, url)
+        if not probe:
+            return None
+        (width, height), audio = probe
+        if audio.get("dy_audio_ms") and abs(audio["dy_audio_ms"] - ms) > 500:
+            return None
+        if not width or not height or sorted([width, height]) != sorted([row.get("width"), row.get("height")]):
+            return None
+        return dict(format_id="browser_" + dy_id((work_id, width, height, ms)), protocol="https",
+                    url=url, ext="bin", width=width, height=height,
+                    watermark="CLEAN" if derived else "BROWSER", **audio)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def dy_web_video(client, html, work_id, url, args):
+    browser = (getattr(args, "browser", False) and not client.dy_has_cookie and "/video/" in url)
+    detail = {}
+    failure = None
+    try:
+        detail = dy_detail(html, work_id)
+        info = dy_work(detail, url)
+    except BlockedConnection as error:
+        if not browser or error.detail not in ("DY_NO_HTTPS_MEDIA", "DY_DATA_MISSING", "DY_WORK_MISSING"):
+            raise
+        failure = error
+        info = dict(id=work_id, canonical=url, extractor_key="Douyin", formats=[])
+    if "formats" not in info:
+        return info
+    formats = info["formats"]
+    video = detail.get("video") or {}
+    if (getattr(args, "action", None) == "resolve" or getattr(args, "auto_quality", False)):
+        dy_check_formats(client, formats)
+    if (browser and isinstance(video, dict) and not video.get("is_drm") and not video.get("is_encrypted")
+            and not any(isinstance(r, dict) and (r.get("is_drm") or r.get("is_encrypted"))
+                        for r in video.get("bit_rate") or video.get("bitRate") or [])
+            and (getattr(args, "browser_pinned", False) or not any(f["watermark"] == "CLEAN" for f in formats))):
+        candidate = dy_browser_format(client, work_id, video, formats)
+        if candidate:
+            formats.append(candidate)
+    if not formats:
+        raise failure or BlockedConnection("PARSER", "DY_NO_HTTPS_MEDIA")
+    return info
+
+
 def dy_extract(client, url, args):
     if dy_url(url, True).hostname == "v.douyin.com":
         with client.urlopen(url) as response:
@@ -1167,12 +1263,7 @@ def dy_extract(client, url, args):
             page = f"https://www.iesdouyin.com/share/{kind}/{work_id}/"
         with client.urlopen(page) as response:
             html = response.read(8 * 1024 * 1024).decode("utf-8", "replace")
-        info = dy_work(dy_detail(html, work_id), url)
-        if "formats" in info and (getattr(args, "action", None) == "resolve" or getattr(args, "auto_quality", False)):
-            # Only advertise a derived playback rendition after a bounded media check.
-            dy_check_formats(client, info["formats"])
-            if not info["formats"]:
-                raise BlockedConnection("PARSER", "DY_NO_HTTPS_MEDIA")
+        info = dy_web_video(client, html, work_id, url, args)
     else:
         client.dy_detail_status = None
         try:
@@ -1843,6 +1934,8 @@ def main():
     sites.add_argument("--bili-cookie", action="store_true")
     parser.add_argument("--web", action="store_true")
     parser.add_argument("--auto-quality", action="store_true")
+    parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--browser-pinned", action="store_true")
     parser.add_argument("--title", action="store_true")
     parser.add_argument("--thumbnail", action="store_true")
     parser.add_argument("--trace", action="store_true")

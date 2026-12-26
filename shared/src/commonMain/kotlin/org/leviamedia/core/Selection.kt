@@ -40,6 +40,7 @@ fun MediaItem.select(options: DownloadOptions): List<MediaStream> {
     if (options.image) return listOf(streams.singleOrNull() ?: throw LeviaException(FailureCode.SELECTION))
     val streams = if (website != Website.DOUYIN) rankedStreams() else this.streams.sortedWith(
         compareBy<MediaStream> { options.preferClean && it.watermark == Watermark.CLEAN }
+            .thenBy { options.preferClean && it.watermark == Watermark.BROWSER }
             .thenBy { options.preferClean && it.watermark != Watermark.MARKED }
             .thenBy { it.shortSide }.thenBy { it.height }.thenBy { it.width }.thenBy { it.fps })
     val output = options.output(this)

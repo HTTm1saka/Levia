@@ -114,10 +114,18 @@ afterEvaluate {
     }
 }
 
+val preparePlayback = tasks.register<Exec>("preparePlayback") {
+    inputs.files("src/main/Playback.cs", "../shared/src/main/engine/douyin-playback.js", "../scripts/Prepare-Playback.ps1")
+    outputs.dir(rootProject.file(".raven-dev/playback"))
+    commandLine("pwsh", "-NoProfile", "-File", rootProject.file("scripts/Prepare-Playback.ps1"))
+}
+tasks.withType<JavaExec>().configureEach { dependsOn(preparePlayback) }
 val stageComponents = tasks.register<Sync>("stageComponents") {
+    dependsOn(preparePlayback)
     val localTools = rootProject.layout.projectDirectory.dir(".raven-dev")
     from(localTools) {
-        include("node/node.exe", "python/**", "media/ffmpeg.exe",
+        include("node/node.exe", "playback/Playback.exe", "playback/Microsoft.Web.WebView2.*.dll",
+            "playback/WebView2Loader.dll", "playback/*.txt", "playback/douyin-playback.js", "python/**", "media/ffmpeg.exe",
             "media/ffprobe.exe", "media/*.dll")
         exclude("python/python.zip", "**/__pycache__/**", "python/msvcp140.dll", "python/vcruntime140.dll", "python/vcruntime140_1.dll")
         into("common/components")

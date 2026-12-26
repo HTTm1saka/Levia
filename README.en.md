@@ -6,31 +6,33 @@
 Local processing · No ads · No telemetry · No account required</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.7"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## Download Levia 0.2.7
+## Download Levia 0.2.8
 
 | System | Installer | Signing |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.7/Levia-0.2.7-arm64.apk) | Debug certificate, debugging disabled, version code 21 |
-| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.7/Levia-0.2.7-windows-x64.msi) | Unsigned. Windows may display a security warning. |
+| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-arm64.apk) | Debug certificate, debugging disabled, version code 22 |
+| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/Levia-0.2.8-windows-x64.msi) | Unsigned. Windows may display a security warning. |
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.7/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.7)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v0.2.8/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.8)
 
 Check for updates in About. Android blocks in-place upgrades if signatures differ. Back up your data before uninstalling, as this clears private app data.
 
-## What’s new in 0.2.7 · Douyin share links
+## What’s new in 0.2.8 · Douyin browser fallback
 
-Some share links include `logo_name=aweme_diversion_search`, which caused earlier versions to miss the public playback stream. Levia now recognizes this parameter, checks the video ID and keeps the original share stream available for manual selection.
+When the standard lookup finds no watermark-free version, Levia can open the public Douyin share page in a built-in browser and check the stream the player uses. If the page plays a watermarked version, Levia also tries the public playback stream for the same video when the video ID matches and the parameters can be verified.
 
-1. Paste the full Douyin share message or short link into Levia to create a new task. Existing tasks keep their previous stream selection.
-2. Enable the preference for watermark-free streams, choose the highest quality and leave stream selection on automatic. If another rendition in the same group has compatible AAC audio at a higher bitrate, Levia offers to download both and combine them locally into one file.
-3. Check the selected stream before saving. If no suitable playback stream is available, automatic selection may fall back to an unclassified or watermarked version. Marks embedded in the picture remain visible.
+1. **Create a task** Paste the Douyin share message or short link. Use the default web parser with anonymous access. Existing tasks keep their selected streams.
+2. **Select automatically** Enable the preference for watermark-free streams and choose the highest quality. If another rendition in the same playback group has compatible AAC audio at a higher bitrate, Levia offers to download both versions and combine them locally into one file.
+3. **Check the source before saving** “Browser playback · watermark unverified” means the player used this stream and a watermark may still be visible. If the browser times out or finds no suitable stream, the original options remain available and automatic selection may choose a watermarked version. Marks embedded by the creator remain visible.
+
+Turn off the watermark-free preference to disable automatic browser fallback for new tasks. Galleries and lookups using imported cookies skip the browser. Android uses an isolated system WebView. Windows requires the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Loading the page and media directly from Douyin can take extra time and data. When you download a browser stream, Levia reopens the page to obtain a fresh address. See [browser implementation and privacy](docs/adr/0010-douyin-browser.md).
 
 ## Save X animations as looping GIFs
 
@@ -79,6 +81,8 @@ Read the [native build guide](docs/NATIVE_BUILD.md) and [third-party notices](TH
 python scripts/restore-native.py
 ```
 
+Windows run and packaging tasks call `scripts/Prepare-Playback.ps1` automatically. It uses the x64 C# compiler from .NET Framework 4.x to build the browser helper. The first run downloads and verifies the WebView2 SDK. Run the script in advance for offline builds.
+
 <details>
 <summary>Show Android and Windows build, test and packaging commands</summary>
 
@@ -108,7 +112,7 @@ The preparation script downloads dependencies and verifies their hashes.
 ./scripts/Test-Windows.ps1
 ```
 
-Run `./gradlew.bat :windowsApp:run` to start the desktop app. After the startup check, run `./scripts/Compress-Windows.ps1` with `7z.exe` on PATH to create a portable archive. Extract the entire archive and run `Levia.exe`. The `.raven-dev` directory and build outputs are excluded from version control.
+Run `./gradlew.bat :windowsApp:run` to start the desktop app. After the startup check, make sure `7z.exe` is on PATH and run `./scripts/Compress-Windows.ps1` to create a portable archive. Extract the entire archive and run `Levia.exe`. The `.raven-dev` directory and build outputs are excluded from version control.
 
 Use `./gradlew.bat :windowsApp:authorizedSmoke` only for authorized content. Supply one link on standard input. Test media in the isolated temporary directory is cleaned up afterward. Default CI uses only original test media.
 
@@ -117,7 +121,7 @@ Use `./gradlew.bat :windowsApp:authorizedSmoke` only for authorized content. Sup
 ## Data and limitations
 
 - Link resolution and media processing run locally. Levia does not monitor the clipboard. Douyin and Bilibili support optional local credentials and default to anonymous access. Only download and process content you have permission to use.
-- Media is saved under `Raven` in Downloads by default. Removing a history entry keeps the media. Windows stores state in the `Raven` folder under `LOCALAPPDATA`. Android uses private app storage.
+- Media is saved under `Raven` in Downloads by default. Removing a history entry keeps the media. On Windows, look under `LOCALAPPDATA` for the `Raven` folder that stores app state. Android uses private app storage.
 - For upgrade and data compatibility, Levia retains the Android application ID `org.ravenmedia.android`, desktop shortcut entry point, key aliases, Windows preference nodes and storage directories.
 - Site restrictions, region and network conditions can affect downloads. YouTube end-to-end validation, network speed comparisons, component updates and backups remain incomplete. See the [testing record](docs/TESTING.md).
 

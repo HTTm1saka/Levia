@@ -144,6 +144,7 @@ fun prepareComponents(context: Context, route: (String) -> String = SystemRoute(
         bin.resolve("libpython.so"), engineRoot.resolve(YoutubeDL.ytdlpDirName).resolve(YoutubeDL.ytdlpBin),
         null, "quickjs:$bin/libqjs-cli.so", YoutubeDL.getFFmpegBinary().toPath(), YoutubeDL.getFFprobeBinary().toPath(),
         bridge, LocalProcesses(environment, systemRoute = route), onePass = true, aria2c = aria,
+        browserPlayback = { id -> browserPlayback(context.applicationContext, id) },
     )
 }
 

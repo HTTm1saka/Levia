@@ -102,4 +102,5 @@ data class LocalComponents(
     val processes: LocalProcesses,
     val onePass: Boolean = false,
     val aria2c: Path? = null,
+    val browserPlayback: (suspend (String) -> String?)? = null,
 )

@@ -10,6 +10,37 @@ import org.leviamedia.core.*
 import org.leviamedia.local.*
 
 class DouyinTest {
+    @Test fun browserFallbackReopensForPinnedTransfer() = runBlocking {
+        val work = Files.createTempDirectory("levia-browser-test")
+        try {
+            val project = Path.of(System.getProperty("levia.tools")).parent
+            val sample = project.resolve("fixtures/media/sound.mp4")
+            var calls = 0
+            val tools = components(work).copy(bridge = project.resolve("fixtures/douyin_engine.py"),
+                browserPlayback = { id ->
+                    assertEquals("321", id)
+                    calls++
+                    """{"uri":"sample123","src":"https://a.douyinvod.com/clip?token=sentinel","duration":1000,"width":320,"height":240}"""
+                }, processes = windowsProcesses(mapOf(
+                    "SystemRoot" to System.getenv("SystemRoot"), "LEVIA_TEST_ENGINE" to work.toString(),
+                    "TEST_IMAGE" to sample.toString(), "TEST_CLIP" to sample.toString())))
+            val table = WindowsTasks(work.resolve("queue.db"))
+            TaskQueue(table, Pipeline(work, tools, WindowsFiles { work }), 1).use { queue ->
+                val workspace = Workspace(this, queue)
+                workspace.input("https://www.douyin.com/video/321")
+                workspace.configure()
+                val panel = withTimeout(30000) { workspace.panel.first { !it.loading } }
+                assertEquals(Watermark.BROWSER, panel.item?.streams?.single()?.watermark)
+                workspace.submit()
+                val state = withTimeout(30000) { queue.states.first { it.singleOrNull()?.stage in
+                    setOf(Stage.COMPLETED, Stage.FAILED) }.single() }
+                assertEquals(Stage.COMPLETED, state.stage, state.failure.toString())
+                assertEquals(2, calls)
+                assertFalse(table.load().any { "sentinel" in it || "douyinvod" in it })
+            }
+        } finally { work.toFile().deleteRecursively() }
+    }
+
     @Test fun failedLookupSurvivesRestartWithoutTask() = runBlocking {
         val work = Files.createTempDirectory("levia-lookup")
         try {
@@ -78,6 +109,7 @@ class DouyinTest {
             val project = Path.of(System.getProperty("levia.tools")).parent
             val image = project.resolve("artwork/levia.png")
             val tools = components(work).copy(bridge = project.resolve("fixtures/douyin_engine.py"),
+                browserPlayback = { null },
                 processes = windowsProcesses(mapOf(
                     "SystemRoot" to System.getenv("SystemRoot"), "LEVIA_TEST_ENGINE" to work.toString(),
                     "TEST_IMAGE" to image.toString(), "TEST_CLIP" to project.resolve("fixtures/media/sound.mp4").toString())))
