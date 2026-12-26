@@ -9,6 +9,16 @@
 3. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
 4. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
 
+## 0.2.6 · 2026-12-26 · Android 网页登录 B 站与最近下载手势
+
+[Levia v0.2.6](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.6) 对应提交 `88e7b1a3c27bb70fe5381b699407bf5dce91b392`，标签 `v0.2.6`，GitHub Release 为非 Draft、非 Pre-release 的 Latest 正式版。同日较早的 `v0.2.5-bili-login.1` 测试预发布及其标签已清理，远端仅保留正式版记录。
+
+- Android 可在「设置 → 网站预设 → BILIBILI」或视频的「下载设置」中打开 B 站手机网页登录，复用系统 WebView。保存前通过 HTTPS 登录接口校验会话，失败保留旧凭据；只将 `SESSDATA` 加密保存在本机，默认匿名。Windows 和 Android 保留手动导入。用户协议和隐私政策链接随表单排列、可点开阅读并返回，也可在系统浏览器打开去参数后的官方地址。详见 [ADR 0009](adr/0009-android-bili-login.md)。
+- 最近下载面板按可拖动距离的 20% 双向吸附；键盘打开时先收起键盘再展开。实际实现和验证边界见 [测试记录](TESTING.md) 与 [构建记录](BUILD_STATUS.md)。
+- 发布前在 Windows x64、JDK 17.0.12 离线通过 Python 39、共享 JVM 39、Android 主机 18、Windows 15 项测试，Lint 0 错误、22 条警告；Windows 分发包启动退出正常。只读 RavenApi31（API 31 x86_64）模拟器通过 `BiliLoginTest` 2 项、`DeviceTest` 18 项；`BiliLoginSmoke` 在 1080x2200 / 字体 1.0 下 2 项通过，在 900x1600 / 字体 1.3 下 `mobileForm` 通过。小屏高字体的 `agreementLinks` 在重复进入协议后遇到 B 站「验证码_哔哩哔哩」风控页并失败，未绕过验证，也未记为通过。
+- APK 为 `Levia-0.2.6-arm64.apk`，21,660,825 字节，SHA-256 `c19d129022be5cf2d6f89719bd17127df771ce056658e4ad36f5d64716109204`；versionCode 20、versionName 0.2.6、仅 ARM64，已关闭调试，调试证书 SHA-256 `11631a4ec874076b45ce08dbd425c5b838fc6a4a2eb64000378d03d2d3cdbe56`，与 0.2.5 一致。Windows 安装包为 `Levia-0.2.6-windows-x64.msi`，118,275,247 字节，SHA-256 `f79e30abacb4c8cb915adaf127bf15a490a99aa680625e6cf24be153cef2b758`，ProductVersion 0.2.6，未签名，UpgradeCode `{1EC6ECA3-8140-3336-95D5-459DF2AC0A10}` 与 0.2.5 一致。归档和引擎校验通过，记录在 `build/release-026/`。
+- 发布后从公开 URL 回下载两个安装包与 `SHA256SUMS.txt` 均得到 HTTP 200，散列同本地并且与 GitHub 资产摘要一致。以实时 Releases API 响应调用客户端 `Releases.evaluate`：Android 和 Windows 的 0.2.5 均返回 `NEW_VERSION` / `v0.2.6` 并指向各自安装包，0.2.6 均返回 `CURRENT`。未验证真实账号登录、会员画质、Android 真机、Windows 实机安装或双端覆盖安装。
+
 ## 0.2.5 · 2026-12-26 · B 站可选授权与账号画质
 
 [Levia v0.2.5](https://github.com/HTTm1saka/Levia/releases/tag/v0.2.5) 对应提交 `a55d940c2bdd765fca9d5543f31c78331e8e51b5`，标签 `v0.2.5`，GitHub Release 为非 Draft、非 Pre-release 的 Latest 正式版。用户手动导入 `SESSDATA` 值、完整 Cookie 请求头或 Netscape `cookies.txt`；凭据独立加密保存，默认匿名，可在 B 站预览中切换匿名/账号画质，并可在站点预设中单独开启快速下载默认使用 Cookie。实现边界见 [ADR 0008](adr/0008-bili-cookie.md) 与[安全规范](SECURITY.md)。

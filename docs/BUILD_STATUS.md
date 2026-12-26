@@ -6,6 +6,7 @@
 - 以 `-PdeviceSuite -PemulatorTest -PauthorizedSmoke` 构建测试包，在本次启动的只读 RavenApi31（API 31、x86_64）无窗口模拟器验证：`BiliLoginTest` 2 项通过，`DeviceTest` 18 项通过；`BiliLoginSmoke` 在 1080x2200 / 字体 1.0 下 2 项通过，在 900x1600 / 字体 1.3 下 `mobileForm` 通过。小屏高字体完整运行时，`agreementLinks` 第二次进入协议页后收到 B 站「验证码_哔哩哔哩」风控页而失败，未记为通过，也未绕过验证。联网 smoke 仅在 `-PauthorizedSmoke` 时编入，测试未输入账号或提交登录。
 - `Levia-0.2.6-arm64.apk`：21,660,825 字节，SHA-256 `c19d129022be5cf2d6f89719bd17127df771ce056658e4ad36f5d64716109204`。versionName 0.2.6、versionCode 20、minSdk 31、targetSdk 37，仅 arm64-v8a，已关闭调试；调试证书 SHA-256 `11631a4ec874076b45ce08dbd425c5b838fc6a4a2eb64000378d03d2d3cdbe56`，与 0.2.5 一致。相较 0.2.5 的 21,635,824 字节发布包增加 25,001 字节（约 0.12%）。
 - `Levia-0.2.6-windows-x64.msi`：118,275,247 字节，SHA-256 `f79e30abacb4c8cb915adaf127bf15a490a99aa680625e6cf24be153cef2b758`。ProductVersion 0.2.6，未签名，UpgradeCode `{1EC6ECA3-8140-3336-95D5-459DF2AC0A10}` 与 0.2.5 一致。APK 与 Windows 分发包的归档 CRC 通过，内置引擎脚本与源码逐字节一致；测试、校验和产物记录保存在 `build/release-026/`。
+- 发布后从公开 URL 回下载两个安装包和 `SHA256SUMS.txt` 均为 HTTP 200，散列与本地及 GitHub 资产摘要一致。用实时 Releases API 响应调用客户端 `Releases.evaluate`：Android 和 Windows 的 0.2.5 均返回 `NEW_VERSION` / `v0.2.6` 并指向各自安装包，0.2.6 均返回 `CURRENT`。较早的测试预发布 `v0.2.5-bili-login.1` 及其标签已清理。
 - 未验证真实账号登录、短信/验证码、会员画质、Android 真机、Windows 实机安装或双端覆盖安装。登录流程的范围和回退见 [ADR 0009](adr/0009-android-bili-login.md)。
 
 ## 2026-12-26 · Levia 0.2.5 B 站可选授权与账号画质
