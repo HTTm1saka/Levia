@@ -24,7 +24,7 @@ Windows 抖音播放兜底使用 [Microsoft.Web.WebView2 1.0.2903.40](https://ww
 | Xerial SQLite JDBC 3.51.1.0，JNA Platform 5.17.0 | Maven Central，Apache-2.0，JNA 可选 Apache-2.0 或 LGPL，SQLite 公共领域 | SQLite 持久化及 Windows DPAPI、系统偏好读取。Windows 包内的 JNA 5.17.0 仅保留 win32-x86-64 的 jnidispatch.dll，保留 Java 类与许可文件。原生库及传递依赖另审 |
 | [youtubedl-android](https://github.com/yausername/youtubedl-android/releases/tag/0.18.1) library、ffmpeg 0.18.1 | Maven Central 的 io.github.junkfood02.youtubedl-android，POM 声明 GPL-3.0 | AAR 内含 yt-dlp 2025.11.12、EJS、Python、QuickJS、FFmpeg 与 FFprobe。各原生库的具体构建参数、源码和许可须另审 |
 | [Python 3.13.11](https://www.python.org/ftp/python/3.13.11/)，[Node 24.19.0](https://nodejs.org/dist/v24.19.0/) | Windows x64，PSF-2.0、MIT 及随附第三方许可 | Windows 本地解释器和 JS 引擎。需补充各自的第三方声明及对应材料 |
-| [yt-dlp 2026.12.12](https://pypi.org/project/yt-dlp/2026.12.12/)，[yt-dlp-ejs 0.9.0](https://pypi.org/project/yt-dlp-ejs/0.9.0/) | PyPI wheel，元数据为 Unlicense 以及 Unlicense AND MIT AND ISC | 使用固定 wheel 与 Python 入口，无自动在线脚本更新 |
+| [yt-dlp 2026.12.12](https://pypi.org/project/yt-dlp/2026.12.12/)，[yt-dlp-ejs 0.9.0](https://pypi.org/project/yt-dlp-ejs/0.9.0/) | PyPI wheel，元数据为 Unlicense 以及 Unlicense AND MIT AND ISC | 内置固定 wheel 与 Python 入口。两端可自动更新至 [yt-dlp 正式版](https://github.com/yt-dlp/yt-dlp/releases) 的跨平台 Python 包（含 EJS），保留内置版用于恢复 |
 | [Gyan FFmpeg 9.1 Essentials](https://www.gyan.dev/ffmpeg/builds/) | Windows x64，实测 --enable-gpl --enable-version3 --enable-static | 需审查全部外部编码库、构建脚本、精确对应源码与版权材料 |
 
 Windows 下载包散列固定在 [Prepare-Windows.ps1](scripts/Prepare-Windows.ps1)。Android 0.18.1 library AAR 的 SHA-256 为 579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef，ffmpeg AAR 为 0a87ffa6cf912b0fe76c1a99b9107f543ee2f247935fae2c71f0822eb7bc5f49。当前图标为项目内绘制，系统字体从本机读取。尚无公开分发合规结论。

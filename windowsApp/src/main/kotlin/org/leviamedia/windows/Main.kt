@@ -113,6 +113,10 @@ private val navigation = listOf(Label.HOME to "\uE80F", Label.TASKS to "\uE896",
 @Composable
 private fun WindowScope.LeviaWindow(workspace: Workspace, language: String, changeLanguage: (String) -> Unit,
     shellSettings: @Composable () -> Unit) {
+    val updates = workspace.queue.updates
+    LaunchedEffect(updates) { updates.start(displayVersion, false) }
+    val updateState by updates.state.collectAsState()
+    val newer = updateState.release?.takeIf { it.status == Label.NEW_VERSION }
     val panel by workspace.panel.collectAsState()
     val tasks by workspace.queue.states.collectAsState()
     val system = remember { systemTheme() }
@@ -171,6 +175,11 @@ private fun WindowScope.LeviaWindow(workspace: Workspace, language: String, chan
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(32.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             item { Text(strings[page], fontSize = 30.sp) }
+                            if (newer != null && page != Label.ABOUT) item {
+                                Command("Levia · " + strings[Label.NEW_VERSION] + " " + newer.tag, true) {
+                                    workspace.navigate(Label.ABOUT)
+                                }
+                            }
                             if (panel.problem != null) item { Text(strings.error(panel.problem!!)) }
                             when (page) {
                                 Label.HOME -> {

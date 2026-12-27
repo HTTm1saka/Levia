@@ -71,8 +71,8 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
             listOf(url + "\n", "--douyin", "--thumbnail")).jsonPrimitive.content)
 
     private val runs = java.util.concurrent.atomic.AtomicInteger()
-    suspend fun version(directory: Path): String =
-        invoke("version", directory, emptyList()).jsonPrimitive.content
+    suspend fun version(directory: Path, smoke: Boolean = false): String =
+        invoke(if (smoke) "smoke" else "version", directory, emptyList()).jsonPrimitive.content
 
     suspend fun resolve(link: SourceLink, directory: Path, index: Int? = null, offset: Int = 0): MediaItem {
         val arguments = source(link) + listOf("--offset", offset.toString()) + if (index == null) emptyList() else listOf("--index", index.toString())
@@ -145,7 +145,7 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
         val command = listOf(
             "-s", "-B", components.bridge.toString(), components.ytDlpArchive.toString(),
             components.ejsArchive?.toString() ?: "-", components.jsRuntime ?: "-", action,
-        ) + arguments.drop(1) + (if (trace != null && action != "version") listOf("--trace") else emptyList()) +
+        ) + arguments.drop(1) + (if (trace != null && action != "version" && action != "smoke") listOf("--trace") else emptyList()) +
             settings.tokens(EngineOption.RATE, EngineOption.TIMEOUT, EngineOption.FRAGMENTS)
         var downloading = action == "download"
         val callback: (suspend (String) -> String)? = if ("--browser" !in arguments) select else { data ->
@@ -159,7 +159,11 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
                 answer?.takeIf { it.length <= 12000 && '\n' !in it && '\r' !in it } ?: "null"
             } else select?.invoke(data) ?: "null"
         }
-        val exit = components.processes.execute(components.python, command, directory, if (action in setOf("download", "acquire")) 3_600_000 else 120_000, arguments.firstOrNull(), callback) { line ->
+        val exit = components.processes.execute(components.python, command, directory, when (action) {
+            "download", "acquire" -> 3_600_000L
+            "smoke", "version" -> 20_000L
+            else -> 120_000L
+        }, arguments.firstOrNull(), callback) { line ->
             if (line.startsWith("LEVIA:")) {
                 val message = Json.parseToJsonElement(line.removePrefix("LEVIA:")).jsonArray
                 when (message[0].jsonPrimitive.content) {

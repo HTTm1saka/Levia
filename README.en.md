@@ -6,25 +6,25 @@
 Local processing · No ads · No telemetry · No account required</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.0"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## Download Levia 1.0.0
+## Download Levia 1.1.0
 
 **Android users upgrading from 0.2.8 or earlier must back up, uninstall, then reinstall.** The new release certificate prevents in-place updates from debug-signed builds. Save important files outside the app and note your settings first. Uninstalling clears private app data, including login sessions.
 
 | System | Installer | Signing |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-arm64.apk) | Release certificate, version code 23 |
-| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-windows-x64.msi) | Unsigned. Windows may display a security warning. |
+| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.0/Levia-1.1.0-arm64.apk) | Release certificate, version code 24 |
+| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.0/Levia-1.1.0-windows-x64.msi) | Unsigned. Windows may display a security warning. |
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.1.0/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.0)
 
-Check for updates in About.
+While running, Android and Windows check daily for stable Levia releases and automatically update yt-dlp (including EJS). In Settings → About Levia, you can disable either check, run it manually or restore the bundled engine. Open the update notice to download the installer in your browser and confirm installation. Python, the JS runtime and FFmpeg / FFprobe ship with Levia.
 
 ## Douyin browser fallback
 
@@ -125,7 +125,7 @@ Use `./gradlew.bat :windowsApp:authorizedSmoke` only for authorized content. Sup
 - Link resolution and media processing run locally. Levia does not monitor the clipboard. Douyin and Bilibili support optional local credentials and default to anonymous access. Only download and process content you have permission to use.
 - Media is saved under `Raven` in Downloads by default. Removing a history entry keeps the media. On Windows, look under `LOCALAPPDATA` for the `Raven` folder that stores app state. Android uses private app storage.
 - For upgrade and data compatibility, Levia retains the Android application ID `org.ravenmedia.android`, desktop shortcut entry point, key aliases, Windows preference nodes and storage directories.
-- Site restrictions, region and network conditions can affect downloads. YouTube end-to-end validation, network speed comparisons, component updates and backups remain incomplete. See the [testing record](docs/TESTING.md).
+- Site restrictions, region and network conditions can affect downloads. YouTube end-to-end validation, network speed comparisons and backups remain incomplete. See the [testing record](docs/TESTING.md).
 
 ## Feedback
 

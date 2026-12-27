@@ -34,6 +34,7 @@ class TaskQueue(
     private val lookupLog: LookupLog? = null,
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val updates by lazy { Updates(scope, pipeline.engines) }
     private val slots = Semaphore(downloads)
     private val jobs = mutableMapOf<String, Job>()
     private val mutable = MutableStateFlow<List<TaskState>>(emptyList())

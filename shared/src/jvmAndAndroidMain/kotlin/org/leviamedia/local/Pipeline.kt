@@ -61,10 +61,12 @@ interface Publisher {
 
 class Pipeline(
     private val directory: Path,
-    private val components: LocalComponents,
+    components: LocalComponents,
     private val publisher: Publisher,
     vararg stores: SiteCookies,
 ) {
+    internal val engines = EngineStore(directory.resolveSibling("yt-dlp-updates"), components)
+    private val components get() = engines.active
     private val stores = stores.associateBy { it.site }
     fun cookies(site: Website) = stores[site]
     fun reserveAlbum(date: String) = publisher.reserveAlbum(date)

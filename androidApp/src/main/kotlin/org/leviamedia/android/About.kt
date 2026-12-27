@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import org.leviamedia.core.*
 import org.leviamedia.core.Strings
 import org.leviamedia.local.*
@@ -21,8 +20,9 @@ private val displayVersion = BuildConfig.VERSION_NAME
 @Composable
 fun About(workspace: Workspace, strings: Strings) {
     val handler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
-    var result by remember { mutableStateOf<ReleaseResult?>(null) }
+    val updates = workspace.queue.updates
+    val state by updates.state.collectAsState()
+    val result = state.release
     var expanded by remember { mutableStateOf(false) }
     fun open(url: String) {
         runCatching { handler.openUri(url) }.onFailure { workspace.problem(FailureCode.UNAVAILABLE) }
@@ -32,10 +32,13 @@ fun About(workspace: Workspace, strings: Strings) {
         Text("Levia  $displayVersion", fontWeight = FontWeight.Bold)
         AboutLink(Releases.repo) { open(Releases.repo) }
         AboutLink("GPL-3.0-only") { open(Releases.repo + "/blob/main/LICENSE") }
-        AboutLink(strings[Label.UPDATES], result?.status != Label.LOOKING) {
-            result = ReleaseResult(Label.LOOKING)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(strings[Label.AUTO_APP], Modifier.weight(1f))
+            Switch(state.autoApp, { updates.automatic(true, it) }, enabled = state.ready)
+        }
+        AboutLink(strings[Label.UPDATES], state.ready && result?.status != Label.LOOKING) {
             expanded = false
-            scope.launch { result = Releases.check(displayVersion, true) }
+            updates.checkApp()
         }
         AboutLink(strings[Label.RELEASES]) { open(Releases.pages) }
         result?.let { update ->
@@ -53,6 +56,17 @@ fun About(workspace: Workspace, strings: Strings) {
             }
             if (!expanded && notes.length > 450) AboutLink(strings[Label.FULL_NOTES]) { expanded = true }
         }
+        Text("yt-dlp  " + (state.engineVersion ?: "…"), fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(strings[Label.AUTO_ENGINE], Modifier.weight(1f))
+            Switch(state.autoEngine, { updates.automatic(false, it) }, enabled = state.ready)
+        }
+        val idle = state.ready && state.engineStatus != Label.LOOKING
+        AboutLink(strings[Label.ENGINE_CHECK], idle) { updates.checkEngine() }
+        state.engineStatus?.let { Text(strings[it]) }
+        if (state.external) AboutLink(strings[Label.ENGINE_RESET], idle) { updates.checkEngine(reset = true) }
+        Text(strings[Label.ENGINE_BUNDLED])
+        if (state.saveFailed) Text(strings[Label.UPDATE_SAVE_FAILED])
         AboutLink(strings[Label.BACK]) { workspace.navigate(Label.SETTINGS) }
     }
 }

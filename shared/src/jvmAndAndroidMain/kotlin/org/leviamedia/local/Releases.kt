@@ -32,6 +32,22 @@ object Releases {
         return a.last().isEmpty().compareTo(b.last().isEmpty())
     }
 
+    internal fun cached(current: String, android: Boolean, tag: String, asset: String?): ReleaseResult? {
+        if (tag.length > 100 || parse(tag) == null) return null
+        val row = buildJsonObject {
+            put("draft", false)
+            put("prerelease", false)
+            put("tag_name", tag)
+            putJsonArray("assets") {
+                if (!asset.isNullOrBlank()) addJsonObject {
+                    put("name", asset.substringAfterLast('/'))
+                    put("browser_download_url", asset)
+                }
+            }
+        }
+        return evaluate(current, android, listOf(row)).takeIf { it.tag != null }
+    }
+
     fun evaluate(current: String, android: Boolean, rows: List<JsonElement>): ReleaseResult {
         val installed = parse(current) ?: return ReleaseResult(Label.COMPARE_ERROR)
         val latest = rows.mapNotNull {

@@ -1927,7 +1927,7 @@ def main():
     parser.add_argument("wheel")
     parser.add_argument("ejs")
     parser.add_argument("js_runtime")
-    parser.add_argument("action", choices=("version", "resolve", "download", "acquire"))
+    parser.add_argument("action", choices=("smoke", "version", "resolve", "download", "acquire"))
     parser.add_argument("format_id", nargs="?")
     sites = parser.add_mutually_exclusive_group()
     sites.add_argument("--douyin", action="store_true")
@@ -1950,7 +1950,15 @@ def main():
     args = parser.parse_args()
     sys.path[:0] = [args.wheel] + ([args.ejs] if args.ejs != "-" else [])
     from yt_dlp.version import __version__
-    if args.action == "version":
+    if args.action == "smoke":
+        import yt_dlp_ejs
+        if not all(module.__file__.startswith(args.wheel + os.sep)
+                   for module in (sys.modules["yt_dlp"], yt_dlp_ejs)):
+            raise RuntimeError("Unexpected engine origin")
+        configure_engine()
+        install_bili_page_fallback()
+        capture_x_media()
+    if args.action in ("version", "smoke"):
         emit("version", __version__)
         return 0
 

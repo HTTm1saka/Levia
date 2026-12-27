@@ -6,25 +6,25 @@
 本地处理 · 无广告 · 零遥测 · 无需注册</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.0"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## 下载 Levia 1.0.0
+## 下载 Levia 1.1.0
 
-**Android 旧版用户请先备份，再卸载重装。** 1.0.0 启用正式签名，无法覆盖安装 0.2.8 及更早的调试签名版。请先将重要文件保存到应用目录之外，记下设置。卸载会清除应用私有数据，包括登录状态。
+**Android 0.2.8 及更早版本用户请先备份，再卸载重装。** 1.0.0 启用正式签名，无法覆盖安装 0.2.8 及更早的调试签名版。请先将重要文件保存到应用目录之外，记下设置。卸载会清除应用私有数据，包括登录状态。
 
 | 系统 | 安装包 | 签名 |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-arm64.apk) | 正式证书签名，版本码 23 |
-| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/Levia-1.0.0-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
+| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.0/Levia-1.1.0-arm64.apk) | 正式证书签名，版本码 24 |
+| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.0/Levia-1.1.0-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
 
-[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.0.0/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.0.0)
+[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.1.0/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.0)
 
-在「关于」页可手动检查更新。
+Android 和 Windows 运行期间默认每天检查一次 Levia 正式版，并自动更新 yt-dlp（含 EJS）。在「设置 → 关于 Levia」可分别关闭、手动检查或恢复内置组件。发现应用新版时点击提示，在浏览器中下载安装包并自行确认安装。Python、JS 运行时和 FFmpeg / FFprobe 随应用更新。
 
 ## 抖音内置浏览器兜底
 
@@ -125,7 +125,7 @@ Windows 运行和打包任务会自动调用 `scripts/Prepare-Playback.ps1`，�
 - 链接解析和媒体处理在本机完成。Levia 不监听剪贴板。抖音和 B 站支持可选本地授权，默认匿名。请仅下载和处理有权使用的内容。
 - 默认保存到下载目录下的 `Raven` 文件夹。移除记录会保留媒体。Windows 状态位于 `LOCALAPPDATA` 下的 `Raven` 子目录，Android 状态位于应用私有目录。
 - 为兼容升级和已有数据，保留 Android 应用 ID `org.ravenmedia.android`、桌面快捷方式入口、密钥别名、Windows 偏好节点及原存储目录。
-- 站点限制、地区和网络可能影响下载。YouTube 端到端验证、跨网络速度对比、组件更新和备份尚未完成。详见[测试记录](docs/TESTING.md)。
+- 站点限制、地区和网络可能影响下载。YouTube 端到端验证、跨网络速度对比和备份尚未完成。详见[测试记录](docs/TESTING.md)。
 
 ## 反馈
 

@@ -152,6 +152,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, close: () -> Unit,
     showLog: (LogText) -> Unit, settings: @Composable ColumnScope.() -> Unit) {
+    val updates = workspace.queue.updates
+    LaunchedEffect(updates) { updates.start(BuildConfig.VERSION_NAME, true) }
+    val updateState by updates.state.collectAsState()
+    val newer = updateState.release?.takeIf { it.status == Label.NEW_VERSION }
     val panel by workspace.panel.collectAsState()
     val tasks by workspace.queue.states.collectAsState()
     DisposableEffect(workspace) { onDispose { workspace.cancelPreview() } }
@@ -165,7 +169,13 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
                 .onFailure { workspace.problem(FailureCode.INTERRUPTED) }
         }
     }
-    Scaffold(bottomBar = {
+    Scaffold(topBar = {
+        if (newer != null && panel.page != Label.ABOUT) {
+            TextButton({ workspace.navigate(Label.ABOUT) }, Modifier.fillMaxWidth().statusBarsPadding()) {
+                Text("Levia · " + strings[Label.NEW_VERSION] + " " + newer.tag)
+            }
+        }
+    }, bottomBar = {
         NavigationBar {
             navigation.forEach { page ->
                 NavigationBarItem(panel.page == page, onClick = { workspace.navigate(page) },

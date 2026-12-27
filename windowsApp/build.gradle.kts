@@ -82,7 +82,7 @@ tasks.register<JavaExec>("authorizedSmoke") {
 }
 
 val jdk17 = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(17)) }
-val runtimeModules = listOf("java.base", "java.desktop", "java.logging", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "java.prefs")
+val runtimeModules = listOf("java.base", "java.desktop", "java.logging", "java.sql", "jdk.crypto.ec", "jdk.crypto.mscapi", "jdk.unsupported", "java.prefs")
 val linkedRuntime = layout.buildDirectory.dir("compact/runtime")
 val compressRuntime = tasks.register<Exec>("compressRuntime") {
     val jdk = jdk17.get().metadata.installationPath
@@ -150,6 +150,9 @@ compose.desktop {
         mainClass = "org.leviamedia.windows.MainKt"
         val displayVersion = providers.gradleProperty("leviaVersion").get()
         jvmArgs += "-Dlevia.version=$displayVersion"
+        // Use Windows' trusted roots and proxy policy for HTTPS, including packaged runtimes.
+        jvmArgs += listOf("-Djavax.net.ssl.trustStoreType=Windows-ROOT",
+            "-Djavax.net.ssl.trustStore=NONE", "-Djava.net.useSystemProxies=true")
         nativeDistributions {
             // Optional isolated output root, e.g. -PleviaOutputBase=levia020, when the
             // default binaries dir holds a locked leftover installer.
