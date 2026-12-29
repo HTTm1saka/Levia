@@ -31,6 +31,9 @@ class DeviceClock(
 object WebLinks : LinkNormalizer {
     const val maxInput = 65_536
     private val biliShort = setOf("b23.tv", "bili2233.cn")
+    private val biliWebHosts = setOf("www.bilibili.com", "bilibili.com", "m.bilibili.com")
+    private val biliLocale = Regex("""^/zh-Han[st](?=/video/)""")
+    private val biliSharePrefix = Regex("""(?i)https\\?://www\\?\.bilibili\\?\.com/""")
     private val textLinks = Regex("""(?i)https?://[^\s<>"\u00a0\u200b\u3000，。！？；、【】（）《》“”「」『』]+""")
     private val targetHost = Regex("[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?")
     private val ipv4Literal = Regex("[0-9.]+")
@@ -41,7 +44,9 @@ object WebLinks : LinkNormalizer {
 
     override fun parse(text: String): List<SourceLink> {
         if (text.length > maxInput) return emptyList()
-        return textLinks.findAll(text).take(100).mapNotNull { match ->
+        // Undo Markdown escapes only in the known share prefix, never in arbitrary URLs.
+        val input = biliSharePrefix.replace(text) { it.value.replace("\\", "") }
+        return textLinks.findAll(input).take(100).mapNotNull { match ->
             val raw = match.value.trimEnd('.', ',', ';', '!', '、', '」', '』')
             parseOne(raw) ?: parseOne(raw.trimEnd(')', ']', '}', '）', '】'))
         }.distinct().toList()
@@ -64,7 +69,10 @@ object WebLinks : LinkNormalizer {
             host.belongsTo("x.com") || host.belongsTo("twitter.com") -> Website.X
             else -> Website.OTHER
         }
-        val path = uri.path.orEmpty()
+        val rawPath = uri.rawPath.orEmpty()
+        val videoPath = if (host in biliWebHosts) rawPath.replaceFirst(biliLocale, "") else rawPath
+        val localized = videoPath != rawPath
+        val path = if (localized) videoPath else uri.path.orEmpty()
         val supportedPath = when (website) {
             Website.DOUYIN -> uri.port == -1 && when (host) {
                 "v.douyin.com" -> shortPath.matches(uri.rawPath.orEmpty())
@@ -96,8 +104,8 @@ object WebLinks : LinkNormalizer {
                 if (host == "v.douyin.com") "/" else ""
             host in biliShort && uri.port == -1 -> "https://$host" + uri.rawPath +
                 (uri.rawQuery?.let { "?$it" } ?: "")
-            host == "m.bilibili.com" && bilibiliVideo.matches(path) && uri.port == -1 ->
-                "https://www.bilibili.com" + uri.rawPath + (uri.rawQuery?.let { "?$it" } ?: "")
+            localized || (host == "m.bilibili.com" && bilibiliVideo.matches(path) && uri.port == -1) ->
+                "https://www.bilibili.com" + videoPath + (uri.rawQuery?.let { "?$it" } ?: "")
             else -> uri.toASCIIString().substringBefore('#')
         }
         return SourceLink(URI(normalized).toASCIIString(), website)

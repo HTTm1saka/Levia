@@ -79,6 +79,20 @@ class PlatformTest {
     }
 
     @Test
+    fun normalizesLocalizedBiliShares() {
+        val expected = "https://www.bilibili.com/video/BV123/?p=2&share_source=copy_web"
+        val localized = expected.replace("/video/", "/zh-Hans/video/")
+        val escaped = localized.replace("https://www.", """https\://www\.""")
+        for (url in listOf(localized, escaped, localized.replace("Hans", "Hant"))) {
+            assertEquals(expected, WebLinks.shareText("【示例标题】 $url"))
+            assertEquals(WebLinks.parseOne(expected), WebLinks.parse(url).single())
+        }
+        assertNull(WebLinks.parseOne("https://www.bilibili.com/zh-Hans/video/BV123/extra"))
+        assertTrue(WebLinks.parse("""https\://www\.bilibili.com.evil.org/zh-Hans/video/BV123""").isEmpty())
+        assertNull(WebLinks.parseOne("""https://www.bilibili.com/video/BV\123"""))
+    }
+
+    @Test
     fun invalidFormatIdsAndInvalidGifOptionsAreRejected() {
         for (id in listOf("--exec", "a+b", "a/b", "a\nb", "all[ext=mp4]")) {
             assertFailsWith<IllegalArgumentException> { DownloadOptions(streams = listOf(id)) }

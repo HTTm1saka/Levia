@@ -356,9 +356,10 @@ def bili_redirect(source, destination):
     if target.username is None and target.password is None and target.scheme in {"https", "http"} and target.port in {None, 443}:
         if host in BILI_SHORT and re.fullmatch(r"/[a-zA-Z0-9_-]+/?", target.path):
             return target._replace(scheme="https", fragment="").geturl()
+        path = re.sub(r"^/zh-Han[st](?=/video/)", "", target.path)
         if host in {"www.bilibili.com", "bilibili.com", "m.bilibili.com"} and re.fullmatch(
-                r"/(?:video/(?:BV[0-9A-Za-z]+|av[0-9]+)|bangumi/play/(?:ss|ep)[0-9]+|medialist/play/[0-9]+)/?", target.path):
-            return target._replace(scheme="https", netloc="www.bilibili.com", fragment="").geturl()
+                r"/(?:video/(?:BV[0-9A-Za-z]+|av[0-9]+)|bangumi/play/(?:ss|ep)[0-9]+|medialist/play/[0-9]+)/?", path):
+            return target._replace(scheme="https", netloc="www.bilibili.com", path=path, fragment="").geturl()
         if host == "space.bilibili.com" and re.fullmatch(r"/[0-9]+/lists/[0-9]+/?", target.path):
             return target._replace(scheme="https", fragment="").geturl()
     raise BlockedConnection("UNSUPPORTED", "BILI_REDIRECT_BLOCKED")

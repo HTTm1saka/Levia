@@ -918,7 +918,10 @@ class EngineTests(unittest.TestCase):
             source = "https://" + domain + "/AbC123"
             target = "https://www.bilibili.com/video/BVabc/?p=2"
             self.assertEqual(levia_engine.bili_redirect(source, target.replace("www.", "m.")), target)
-            for blocked in ("https://bilibili.com.evil.org/video/BV1", "https://space.bilibili.com/123",
+            localized = target.replace("/video/", "/zh-Hans/video/")
+            self.assertEqual(levia_engine.bili_redirect(source, localized), target)
+            for blocked in (localized.replace("BVabc", "BVabc/extra"),
+                            "https://bilibili.com.evil.org/video/BV1", "https://space.bilibili.com/123",
                             "https://u:p@www.bilibili.com/video/BV1", "https://127.0.0.1/", "file:///private"):
                 self.assertRaises(levia_engine.BlockedConnection, levia_engine.bili_redirect, source, blocked)
 
