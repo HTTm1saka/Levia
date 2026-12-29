@@ -11,6 +11,7 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+    sourceSets.getByName("main").kotlin.srcDir("../shared/src/composeMain/kotlin")
 }
 
 sourceSets.main {

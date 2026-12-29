@@ -95,8 +95,15 @@ data class GifOptions(
     val width: Int? = null,
     val fps: Int? = null,
     val keepSource: Boolean = false,
+    val sizeLimitMb: Int? = null,
+    val preference: GifPreference = GifPreference.BALANCED,
+    val maxColors: Int = 256,
+    val order: GifOrder = GifOrder.BALANCED,
 ) {
     init {
+        require(sizeLimitMb == null || sizeLimitMb in 1..100)
+        require(maxColors in listOf(64, 128, 256))
+        require(sizeLimitMb == null || ((width ?: 160) >= 160 && (fps ?: 8) >= 8))
         require(width == null || width in 16..8192)
         require(fps == null || fps in 1..100)
     }

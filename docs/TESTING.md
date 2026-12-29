@@ -36,6 +36,10 @@ DeepSeek Harness 使用本地 `build/release-028/build.ps1` 运行 `./.raven-dev
 - `./gradlew.bat --offline --no-daemon --console=plain --max-workers=4 -Pcompact -PleviaOutputBase=levia-025-stable :shared:jvmTest :shared:testAndroidHostTest :windowsApp:test :androidApp:lintDebug :androidApp:assembleDebug :windowsApp:createDistributable :windowsApp:packageMsi --continue`，共享 JVM 38 项、Android 主机 18 项、Windows 15 项通过，无跳过。构建成功，Lint 0 错误、22 条警告，Windows 分发包启动退出检查通过。
 - `BiliCookiesTest` 额外覆盖原始 `SESSDATA` 值中的 `*`；`BiliCookieTest` 覆盖 B 站匿名/授权切换、默认 Cookie 快速下载、删除后失败以及切回匿名。APK 和 Windows 包中的引擎脚本均与 `shared/src/main/engine/levia_engine.py` 逐字节一致。未使用真实账号，未执行 Android 真机或双端覆盖安装测试。
 
+## GIF 文件大小控制
+
+GifPlanTest 覆盖旧默认值、自定义输入、严格字节边界、参数顺序、回调与失败。EngineTest 和 DeviceTest 在原有真实编码测试中增加限额断言。设备验收还需核对失败后重启改限、取消、存储不足、并发和同名编号。执行情况见 [GIF 限额验证记录](GIF_VALIDATION.md)。
+
 ## Levia 0.2.0-beta 增量范围
 
 按 [交接清单](LEVIA_020_HANDOFF.md) 区分离线测试和授权在线验证。SelectionRangeTest 覆盖跨页、不可选项和大图集。ReleaseTest 注入分页响应、限流和超时。DouyinRulesTest 验证来源、凭据及选择。Windows DouyinTest 通过仅测试使用的 fixtures/douyin_engine.py 替代网络传输，在真实子进程内运行解析和下载，检查文件字节、FFmpeg、错误隔离、DPAPI 和删除后重试。设备测试使用 -PdeviceSuite 隔离包名。禁止将线上私人链接和 Cookie 写入 fixture。

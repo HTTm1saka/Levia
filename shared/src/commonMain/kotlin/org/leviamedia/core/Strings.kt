@@ -3,6 +3,16 @@
 package org.leviamedia.core
 
 enum class Label(val en: String, val zh: String) {
+    GIF_DEFAULT("GIF defaults", "GIF 默认设置"), GIF_LIMIT("GIF size limit", "GIF 文件大小限制"),
+    GIF_NONE("Unlimited", "不限制"), GIF_CUSTOM("Custom", "自定义"),
+    GIF_BALANCE("Balanced", "均衡"), GIF_CLARITY("Clarity first", "清晰优先"), GIF_MOTION("Motion first", "流畅优先"),
+    GIF_WIDTH("Reduce width first", "先降宽度"), GIF_RATE("Reduce FPS first", "先降帧率"),
+    GIF_COLORS("Palette limit", "调色板上限"), GIF_SOURCE("Source", "跟随源"),
+    GIF_RETRY("Change limit and retry", "修改限制并重试"),
+    GIF_HINT("Width, FPS and colors may decrease to meet the limit. 1 MB = 1,000,000 bytes.",
+        "为满足大小限制，实际宽度、帧率和颜色数可能降低。1 MB = 1,000,000 字节。"),
+    GIF_INVALID("Enter integers in range. Clear width or FPS to follow source. Invalid edits are not saved.",
+        "请输入范围内的整数。宽度或帧率留空即跟随源。无效修改不会保存。"),
     DOUYIN("Douyin", "抖音"), CLEAN_SOURCE("No watermark", "无水印"), MARKED("Watermarked", "有水印"),
     MARK_UNKNOWN("Watermark unknown", "水印状态未知"), PREFER_CLEAN("Prefer unwatermarked", "无水印优先"),
     BROWSER_SOURCE("Browser playback · watermark unverified", "浏览器播放版 · 水印未确认"),
@@ -121,6 +131,23 @@ enum class Label(val en: String, val zh: String) {
 }
 
 class Strings(private val chinese: Boolean) {
+    fun gifStatus(state: TaskState): String? {
+        val report = state.gifReport ?: return null
+        val target = state.spec.options.gif.sizeLimitMb ?: return null
+        val p = report.params
+        val encoding = state.stage == Stage.CONVERTING && report.bytes == null
+        val count = report.sizes.size + if (encoding) 1 else 0
+        val size = report.height?.let { "${p.width} × $it" } ?: "${p.width} px"
+        val rate = p.fps?.let { "$it FPS" } ?: "FPS · ${this[Label.GIF_SOURCE]}"
+        return buildString {
+            append(if (encoding) choose("Optimizing GIF", "正在优化 GIF") else "GIF")
+            append(" · $count/5 · ≤ $target MB · $size · $rate · ${this@Strings[Label.GIF_COLORS]} ${p.colors}")
+            if (state.stage == Stage.COMPLETED) append(" · ${report.bytes} B")
+            if (report.sizes.isNotEmpty()) append("\n" + choose("Attempts", "各次大小") + " · " +
+                report.sizes.joinToString(" / ") { "$it B" })
+        }
+    }
+
     val appName get() = "Levia"
     operator fun get(label: Label) = if (chinese) label.zh else label.en
 
@@ -168,6 +195,8 @@ class Strings(private val chinese: Boolean) {
     }
 
     fun error(code: FailureCode) = when (code) {
+        FailureCode.GIF_LIMIT -> choose("GIF exceeds limit. Source retained.", "GIF 仍超出限制，已保留源文件。")
+        FailureCode.GIF_CACHE -> choose("Cached source invalid. Retry to download again.", "缓存源文件已失效，请重试以重新下载。")
         FailureCode.MIXED_AUDIO -> choose("No separate audio. Download the full video to extract audio? This uses more data.",
             "没有独立音轨。提取音频需要下载完整视频，会额外消耗流量。是否继续？")
         FailureCode.INCOMPATIBLE -> choose("Choose MKV or another quality for this video codec.", "该视频编码不兼容，请选择 MKV 或其他画质。")

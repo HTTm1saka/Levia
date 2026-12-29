@@ -205,7 +205,7 @@ class TaskQueue(
     private fun updateStage(id: String, stage: Stage, progress: Progress?) {
         update(id, transientProgress = progress != null) { state ->
             if (state.stage == Stage.CANCELING || state.stage == Stage.PAUSING) throw CancellationException()
-            state.copy(stage = stage, progress = progress)
+            state.copy(stage = stage, progress = progress, gifReport = progress?.gif ?: state.gifReport)
         }
     }
 
@@ -253,7 +253,8 @@ class TaskQueue(
     }
 
     suspend fun retry(id: String, traceOnce: Boolean = false,
-                      confirmMixed: Boolean = false, replacement: OutputFormat? = null, quality: Quality? = null) = withContext(Dispatchers.IO) {
+                      confirmMixed: Boolean = false, replacement: OutputFormat? = null, quality: Quality? = null,
+                      gif: GifOptions? = null) = withContext(Dispatchers.IO) {
         synchronized(this@TaskQueue) {
             val task = mutable.value.find { it.spec.id == id } ?: return@withContext
             if (task.stage !in setOf(Stage.FAILED, Stage.PAUSED, Stage.CANCELED) || jobs.containsKey(id)) return@withContext
@@ -263,6 +264,10 @@ class TaskQueue(
                 WebLinks.parse(link.url).singleOrNull()?.takeIf { it.website == Website.BILIBILI } else null
             if (link.website == Website.LOCAL || task.retired && replacement == null) return@withContext
             val options = when {
+                gif != null -> {
+                    if (task.failure != FailureCode.GIF_LIMIT || task.artifacts.isNotEmpty()) return@withContext
+                    task.spec.options.copy(gif = gif)
+                }
                 replacement != null -> {
                     if (replacement !in outputs) return@withContext
                     // Preserve the old workspace until the user has explicitly requested another download.
@@ -287,7 +292,7 @@ class TaskQueue(
                 val history = if (spec.source.website == link.website) state.events else state.events.map {
                     if (it.site == null) it.copy(site = link.website) else it
                 }
-                state.copy(spec = spec, events = history,
+                state.copy(spec = spec, events = history, gifReport = null,
                     checkpoint = state.checkpoint.takeIf { replacement == null },
                     previousArtifacts = if (replacement == null) state.previousArtifacts else state.previousArtifacts + state.artifacts,
                     artifacts = if (replacement == null) state.artifacts else emptyList(),
@@ -301,6 +306,7 @@ class TaskQueue(
         synchronized(this@TaskQueue) {
             val state = mutable.value.find { it.spec.id == id } ?: return@withContext
             if (state.stage !in setOf(Stage.COMPLETED, Stage.CANCELED)) return@withContext
+            pipeline.cleanup(state.spec)
             pipeline.forgetCover(state.spec)
             table.remove(id)
             mutable.value = mutable.value.filterNot { it.spec.id == id }

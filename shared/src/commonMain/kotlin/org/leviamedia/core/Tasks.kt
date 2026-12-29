@@ -70,6 +70,7 @@ data class Progress(
     val totalBytes: Long? = null,
     val bytesPerSecond: Long? = null,
     val secondsRemaining: Long? = null,
+    val gif: GifReport? = null,
 ) {
     val fraction: Float?
         get() = if (bytes != null && totalBytes != null && totalBytes > 0 && bytes in 0..totalBytes) {
@@ -81,6 +82,7 @@ data class Progress(
 
 @Serializable
 enum class FailureCode {
+    GIF_LIMIT, GIF_CACHE,
     INVALID_LINK, PRIVATE_NETWORK, VPN_ROUTE, SYSTEM_PROXY, TLS, COMPONENT_UNAVAILABLE, NETWORK, UNAVAILABLE, SELECTION,
     MIXED_AUDIO, INCOMPATIBLE, REMOVED, SUBTITLE, UNSUPPORTED, STORAGE, PROCESS, VERIFICATION, INTERRUPTED, CLEANUP, COOKIE_INVALID, DENIED, DELETED, PARSER, UNSUPPORTED_WORK
 }
@@ -125,6 +127,7 @@ data class TaskState(
     val requests: List<RequestTrace> = emptyList(),
     val checkpoint: SourceCheckpoint? = null,
     val previousArtifacts: List<Artifact> = emptyList(),
+    val gifReport: GifReport? = null,
 )
 
 fun interface LinkNormalizer {

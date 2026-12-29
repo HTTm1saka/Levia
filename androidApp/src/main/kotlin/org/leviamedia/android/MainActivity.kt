@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
                         val queue = (application as LeviaApplication).queue.await()
                         workspace = Workspace(scope, queue, preferences.getString("arguments", "").orEmpty(),
                             preferences.getString("presets", "{}") ?: "{}",
+                            initialGif = preferences.getString("gif", "{}") ?: "{}",
+                            saveGif = { preferences.edit().putString("gif", it).apply() },
                             preconnect = true, initialAudio = preferences.getString("audio", "{}") ?: "{}",
                             saveAudio = { preferences.edit().putString("audio", it).apply() }, savePresets = { preferences.edit().putString("presets", it).apply() }) { value ->
                             preferences.edit().putString("arguments", value).apply()
@@ -261,6 +263,7 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, sh
             }
         }
         Text(state.failure?.let { strings.error(it) } ?: strings.stage(state.stage) + state.metrics())
+        org.leviamedia.ui.GifStatus(workspace, state, strings)
         val progress = state.progress?.fraction
         if (progress != null) {
             LinearWavyProgressIndicator(progress = { progress }, Modifier.fillMaxWidth())
@@ -416,13 +419,16 @@ internal fun Configuration(workspace: Workspace, panel: Panel, strings: Strings)
                             }
                         }
                         Button({ workspace.submit() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            enabled = !panel.submitting, shapes = ButtonDefaults.shapes()) {
+                            enabled = !panel.submitting && (options.output(media) != OutputFormat.GIF ||
+                                panel.gifDraft == null || panel.gifDraft?.value != null), shapes = ButtonDefaults.shapes()) {
                             Text(strings[Label.ADD] + " · " + options.previewFormat(media).let { if (it == OutputFormat.SOURCE) strings[Label.AUTO] else it.title })
                         }
                     }
                 }
                 item { Formats(workspace, panel, strings) }
-                if (options.output(media) == OutputFormat.GIF) item { GifOptionsForm(workspace, options, strings) }
+                if (options.output(media) == OutputFormat.GIF) item {
+                    org.leviamedia.ui.GifEditor(panel.gifDraft ?: GifDraft(options.gif), strings, workspace::editGif)
+                }
                 item { Text(strings[if (media.subtitles.isEmpty()) Label.NO_SUBS else Label.SUBTITLES]) }
                 if (media.subtitles.isNotEmpty()) item {
                     FilterChip(options.subtitle == null, { workspace.options(options.copy(subtitle = null)) },
@@ -465,25 +471,6 @@ private fun Formats(workspace: Workspace, panel: Panel, strings: Strings) {
             FilterChip(options.gif.keepSource, onClick = {
                 workspace.options(options.copy(gif = options.gif.copy(keepSource = !options.gif.keepSource)))
             }, label = { Text(strings[Label.KEEP]) })
-        }
-    }
-}
-
-@Composable
-private fun GifOptionsForm(workspace: Workspace, options: DownloadOptions, strings: Strings) {
-    val gif = options.gif
-    Column {
-        for ((label, choices) in listOf(
-            Label.SIZE to listOf(null, 320, 480, 720, 1080), Label.FPS to listOf(null, 10, 15, 24, 30),
-        )) {
-            Text(strings[label])
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                choices.forEach { number ->
-                    val next = if (label == Label.SIZE) gif.copy(width = number) else gif.copy(fps = number)
-                    FilterChip(gif == next, onClick = { workspace.options(options.copy(gif = next)) },
-                        label = { Text(number?.toString() ?: strings[Label.AUTO]) })
-                }
-            }
         }
     }
 }

@@ -14,7 +14,7 @@ android {
         minSdk = 31
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 25
+        versionCode = if (providers.gradleProperty("preview").isPresent) 26 else 25
         versionName = providers.gradleProperty("leviaVersion").get()
 
     }
@@ -35,8 +35,8 @@ android {
         }
         debug {
             if (preview) {
-                applicationIdSuffix = ".preview"
-                versionNameSuffix = "-preview.1"
+                applicationIdSuffix = ".preview2"
+                versionNameSuffix = "-preview.2"
             }
             if (compact) isDebuggable = false
             if (providers.gradleProperty("deviceSuite").isPresent) {
@@ -54,6 +54,7 @@ android {
     }
     buildFeatures.compose = true
     buildFeatures.buildConfig = true
+    sourceSets["main"].kotlin.directories.add("../shared/src/composeMain/kotlin")
     sourceSets["main"].assets.directories.add("../shared/src/main/engine")
     if (providers.gradleProperty("authorizedSmoke").isPresent) {
         sourceSets["androidTest"].kotlin.directories.add("src/authorizedSmoke/kotlin")

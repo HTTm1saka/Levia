@@ -665,6 +665,10 @@ class DeviceTest {
             val probe = processor.probe(gif, countFrames = true)
             assertEquals("gif", probe.container)
             assertEquals(8L, probe.frames)
+            val attempts = mutableListOf<GifReport>()
+            processor.gif(input, gif, GifOptions(sizeLimitMb = 1), attempts::add)
+            assertEquals(Files.size(gif), attempts.last().bytes)
+            assertTrue(Files.size(gif) <= 1_000_000)
             val publisher = AndroidFiles(resolver)
             val base = "levia-suite-" + UUID.randomUUID()
             for (expected in listOf("$base.gif", "${base}_01.gif")) {

@@ -5,6 +5,8 @@ package org.leviamedia.local
 import java.io.DataInputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -17,6 +19,7 @@ data class VideoProbe(
     val video: String?, val audio: String?, val majorBrand: String?, val tracks: Int,
     val audioBps: Long? = null, val audioDuration: Double? = null, val audioStart: Double? = null,
     val videoStart: Double? = null, val videoDuration: Double? = null,
+    val nominalRate: Double? = null,
 ) {
     fun target(request: OutputFormat) = when {
         request != OutputFormat.SOURCE -> request
@@ -37,11 +40,14 @@ data class VideoProbe(
 }
 
 class Ffmpeg(private val components: LocalComponents) {
-    suspend fun probe(input: Path, countFrames: Boolean = false): VideoProbe {
+    suspend fun probe(input: Path, countFrames: Boolean = false, gifTiming: Boolean = false): VideoProbe {
         val result = StringBuilder()
-        val options = if (countFrames) listOf("-count_frames") else emptyList()
+        val options = buildList {
+            if (countFrames) add("-count_frames")
+            if (gifTiming) addAll(listOf("-min_delay", "0"))
+        }
         val code = components.processes.execute(components.ffprobe, listOf("-v", "error", "-protocol_whitelist", "file", "-format_whitelist", containers) +
-            options + listOf("-show_entries", "format=format_name,duration:format_tags=major_brand:stream=codec_type,codec_name,width,height,nb_read_frames,bit_rate,duration,start_time:stream_disposition=attached_pic",
+            options + listOf("-show_entries", "format=format_name,duration:format_tags=major_brand:stream=codec_type,codec_name,width,height,r_frame_rate,nb_read_frames,bit_rate,duration,start_time:stream_disposition=attached_pic",
                 "-of", "json", "-i", input.toString()), input.parent, 300_000) { line ->
             if (result.length < 65_536) result.appendLine(line)
         }
@@ -59,22 +65,77 @@ class Ffmpeg(private val components: LocalComponents) {
             stream?.long("nb_read_frames"), format.double("duration"), stream?.int("width"), stream?.int("height"),
             stream?.string("codec_name"), audio?.string("codec_name"), format["tags"]?.jsonObject?.string("major_brand")?.trim(), tracks.size,
             audio?.long("bit_rate"), audio?.double("duration"), audio?.double("start_time"),
-            stream?.double("start_time"), stream?.double("duration"))
+            stream?.double("start_time"), stream?.double("duration"),
+            stream?.string("r_frame_rate")?.split('/')?.takeIf { it.size == 2 }?.let { (n, d) ->
+                val rate = (n.toDoubleOrNull() ?: return@let null) / (d.toDoubleOrNull() ?: return@let null)
+                rate.takeIf { it.isFinite() && it > 0 }
+            })
     }
 
-    suspend fun gif(input: Path, output: Path, options: GifOptions) {
+    suspend fun gif(input: Path, output: Path, options: GifOptions, report: (GifReport) -> Unit = {}) {
         val source = probe(input, countFrames = true)
-        if (source.width == null || source.height == null) throw LeviaException(FailureCode.UNSUPPORTED)
+        val width = source.width ?: throw LeviaException(FailureCode.UNSUPPORTED)
+        if (source.height == null) throw LeviaException(FailureCode.UNSUPPORTED)
+        if (options.sizeLimitMb == null) {
+            encodeGif(input, output, source, GifParams(options.width ?: width, options.fps, 256), false, options.width != null)
+            return
+        }
+        val duration = (source.videoDuration ?: source.duration)?.takeIf { it.isFinite() && it > 0 }
+            ?: throw LeviaException(FailureCode.VERIFICATION)
+        val frames = source.frames?.takeIf { it > 0 } ?: throw LeviaException(FailureCode.VERIFICATION)
+        val plan = GifPlan(options, width, frames / duration)
+        val sizes = mutableListOf<Long>()
+        require(input != output)
+        val trial = output.resolveSibling("${output.fileName}.candidate.gif")
+        require(input != trial)
+        var winner: GifReport? = null
+        var complete = false
+        Files.deleteIfExists(output)
+        try {
+            while (true) {
+                val params = plan.next ?: break
+                currentCoroutineContext().ensureActive()
+                report(GifReport(params, sizes.toList()))
+                val result = encodeGif(input, trial, source.copy(duration = duration), params, true, params.width != width)
+                val bytes = Files.size(trial)
+                sizes.add(bytes)
+                val measured = GifReport(params, sizes.toList(), result.height, bytes)
+                report(measured)
+                if (plan.record(bytes)) {
+                    Files.move(trial, output, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    winner = measured
+                } else Files.deleteIfExists(trial)
+            }
+            currentCoroutineContext().ensureActive()
+            report((winner ?: throw LeviaException(FailureCode.GIF_LIMIT)).copy(sizes = sizes.toList()))
+            complete = true
+        } finally {
+            Files.deleteIfExists(trial)
+            if (!complete) Files.deleteIfExists(output)
+        }
+    }
+
+    private suspend fun encodeGif(input: Path, output: Path, source: VideoProbe, params: GifParams,
+                                  limited: Boolean, scale: Boolean): VideoProbe {
+        // For irregular timestamps, quantize presentation times and drop collisions.
+        // A fixed fps filter would synthesize extra frames in slow sections.
+        val variable = limited && params.fps != null && (source.nominalRate == null ||
+            kotlin.math.abs(source.nominalRate * source.duration!! - source.frames!!) > 0.5)
+        val timing = when {
+            variable -> listOf("-fps_mode", "vfr", "-enc_time_base", "1:${params.fps}")
+            limited -> listOf("-fps_mode", "passthrough")
+            else -> emptyList()
+        }
         val filters = buildList {
-            options.fps?.let { add("fps=$it") }
-            options.width?.let { add("scale=$it:-1:flags=lanczos") }
-            add("split[frames][palette];[palette]palettegen=max_colors=256[colors];" +
+            if (!variable) params.fps?.let { add("fps=$it") }
+            if (scale) add("scale=${params.width}:-1:flags=lanczos")
+            add("split[frames][palette];[palette]palettegen=max_colors=${params.colors}[colors];" +
                 "[frames][colors]paletteuse=dither=sierra2_4a")
         }.joinToString(",")
         transcode(output, inputArgs(input) + listOf(
             "-filter_complex", filters, "-filter_complex_threads", "1", "-an", "-loop", "0",
-        ))
-        verifyGif(output, source, options)
+        ) + timing)
+        return verifyGif(output, source, params.width, limited)
     }
 
     suspend fun render(inputs: List<Path>, output: Path, format: OutputFormat, audio: AudioSettings,
@@ -131,31 +192,35 @@ class Ffmpeg(private val components: LocalComponents) {
     }
 
     private suspend fun transcode(output: Path, arguments: List<String>) {
+        var noSpace = false
         val code = components.processes.execute(components.ffmpeg,
             listOf("-nostdin", "-hide_banner", "-loglevel", "error", "-y") + arguments + output.toString(),
-            output.parent, 3_600_000) {}
+            output.parent, 3_600_000) { line ->
+                if ("No space left on device" in line) noSpace = true
+            }
+        if (noSpace) throw LeviaException(FailureCode.STORAGE)
         if (code != 0) throw LeviaException(FailureCode.PROCESS)
     }
 
     private val containers = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,ogg,flac,wav,mp3,aac,gif,flv,apng,webp_anim"
     private fun inputArgs(path: Path) = listOf("-protocol_whitelist", "file", "-format_whitelist", containers, "-i", path.toString())
 
-    private suspend fun verifyGif(output: Path, source: VideoProbe, options: GifOptions) {
-        val result = probe(output, countFrames = true)
+    private suspend fun verifyGif(output: Path, source: VideoProbe, width: Int, limited: Boolean): VideoProbe {
+        val result = probe(output, countFrames = true, gifTiming = limited)
         val loop = withContext(Dispatchers.IO) {
             DataInputStream(Files.newInputStream(output)).use { gifLoop(it) }
         }
         val expectedDuration = source.duration
-        val expectedHeight = if (options.width == null) source.height?.toDouble() else
-            source.height!! * options.width.toDouble() / source.width!!
+        val expectedHeight = source.height!! * width.toDouble() / source.width!!
         val durationMatches = result.duration?.let {
-            it > 0 && (expectedDuration == null || kotlin.math.abs(it - expectedDuration) <= maxOf(0.25, expectedDuration * 0.05))
+            it > 0 && (expectedDuration == null || kotlin.math.abs(it - expectedDuration) <= (if (limited) 0.25 else maxOf(0.25, expectedDuration * 0.05)))
         } ?: false
         if (result.container != "gif" || (result.frames ?: 0) < (if ((source.frames ?: 0) > 1) 2 else 1) || !durationMatches ||
-            result.width != (options.width ?: source.width) || loop != 0 || result.height == null ||
-            expectedHeight == null || kotlin.math.abs(result.height - expectedHeight.toDouble()) > 1) {
+            result.width != width || loop != 0 || result.height == null ||
+            kotlin.math.abs(result.height - expectedHeight) > 1) {
             throw LeviaException(FailureCode.VERIFICATION)
         }
+        return result
     }
 
     private fun gifLoop(input: DataInputStream): Int {

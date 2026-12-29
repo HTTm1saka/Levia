@@ -95,6 +95,11 @@ class EngineTest {
             assertTrue(result.duration!! in 1.9..2.1)
             processor.gif(downloaded, gif, GifOptions(width = 96, fps = 5))
             assertEquals(10L, processor.probe(gif, true).frames)
+            val attempts = mutableListOf<GifReport>()
+            processor.gif(downloaded, gif, GifOptions(sizeLimitMb = 1), attempts::add)
+            assertEquals(listOf(Files.size(gif)), attempts.last().sizes)
+            assertEquals(24L, processor.probe(gif, true).frames)
+            assertTrue(Files.size(gif) <= 1_000_000)
         } finally {
             server.stop(0)
             work.toFile().deleteRecursively()

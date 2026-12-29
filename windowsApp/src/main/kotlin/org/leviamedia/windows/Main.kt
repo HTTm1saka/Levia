@@ -70,6 +70,7 @@ fun main() {
                         window.minimumSize = Dimension(640, 460)
                         val scope = rememberCoroutineScope()
                         val workspace = remember { Workspace(scope, queue, preferences.get("arguments", ""), preferences.get("presets", "{}"),
+                            initialGif = preferences.get("gif", "{}"), saveGif = { preferences.put("gif", it) },
                             initialAudio = preferences.get("audio", "{}"), saveAudio = { preferences.put("audio", it) },
                             savePresets = { preferences.put("presets", it) }) {
                             preferences.put("arguments", it)
@@ -311,6 +312,7 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, mo
                 }
             }
         }
+        org.leviamedia.ui.GifStatus(workspace, state, strings)
         val progress = state.progress?.fraction
         if (progress != null) {
             val fraction by animateFloatAsState(progress, tween(theme.duration(120)))

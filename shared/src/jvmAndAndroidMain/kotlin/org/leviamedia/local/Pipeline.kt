@@ -197,14 +197,15 @@ class Pipeline(
     ): List<Artifact> {
         val processor = Ffmpeg(components)
         val fresh = task.source.website == Website.DOUYIN
-        if (fresh) {
+        val refresh = fresh && checkpoint?.format != OutputFormat.GIF
+        if (refresh) {
             cleanup(task)
             if (checkpoint != null) save(null)
         }
         val workspace = Files.createDirectories(directory.resolve(task.id))
         if (!Files.isDirectory(workspace, NOFOLLOW_LINKS)) throw LeviaException(FailureCode.STORAGE)
         if (task.source.website == Website.LOCAL) throw LeviaException(FailureCode.REMOVED)
-        val verified = if (checkpoint == null || fresh) {
+        val verified = if (checkpoint == null || refresh) {
             acquire(task, workspace, stage, trace, prepared).also(save)
         } else {
             stage(task.id, Stage.RESOLVING, null)
@@ -213,9 +214,11 @@ class Pipeline(
                     val input = workspace.resolve(expected.relativeName)
                     if (fingerprint(workspace, input) != expected) throw LeviaException(FailureCode.VERIFICATION)
                 }
-            } catch (failure: LeviaException) {
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
                 cleanup(task)
                 save(null)
+                if (checkpoint.format == OutputFormat.GIF && task.options.gif.sizeLimitMb != null) throw LeviaException(FailureCode.GIF_CACHE)
                 throw failure
             }
             stage(task.id, Stage.READY, null)
@@ -245,7 +248,7 @@ class Pipeline(
             val result = workspace.resolve("result.${format.suffix}")
             if (format == OutputFormat.GIF) {
                 stage(task.id, Stage.CONVERTING, null)
-                processor.gif(source, result, task.options.gif)
+                processor.gif(source, result, task.options.gif) { stage(task.id, Stage.CONVERTING, Progress(gif = it)) }
                 result
             } else {
                 stage(task.id, if (format.audioOnly) Stage.CONVERTING else Stage.MERGING, null)
@@ -277,6 +280,9 @@ class Pipeline(
                 }
                 files.add(artifact)
                 if (prior == null) record(files.toList())
+            }
+            if (format == OutputFormat.GIF) task.options.gif.limitBytes?.let { limit ->
+                if (Files.size(output) !in 1L..limit) throw LeviaException(FailureCode.VERIFICATION)
             }
             commit(output, format.suffix)
             if (original != null) commit(original, "mp4")
