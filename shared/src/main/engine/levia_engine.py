@@ -1492,6 +1492,16 @@ def capture_x_media():
 
     def remember(extractor, tweet_id):
         status = extract(extractor, tweet_id)
+        # An empty GraphQL result becomes a mapping of empty nested objects in
+        # yt-dlp. Only retry that shape, never a denial, transport error or real post.
+        if (isinstance(status, dict) and set(status) <= {"user", "card", "quoted_status", "retweeted_status"}
+                and not any(status.values())
+                and getattr(extractor, "_selected_api", None) == "graphql"
+                and not extractor.is_logged_in and callable(getattr(extractor, "_call_syndication_api", None))):
+            alternate = extractor._call_syndication_api(tweet_id)
+            if not isinstance(alternate, dict) or alternate.get("id_str") != tweet_id:
+                raise BlockedConnection("PARSER")
+            status = alternate
         for record in (status, status.get("quoted_status")):
             if not isinstance(record, dict):
                 continue

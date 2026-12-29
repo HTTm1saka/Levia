@@ -1002,6 +1002,39 @@ class EngineTests(unittest.TestCase):
             self.assertEqual(levia_engine.safe_address("https://127.0.0.1/"), "-")
             levia_engine.remote_url("https://example.org/")
 
+    def test_empty_x_graphql_uses_public_result_once(self):
+        from yt_dlp import YoutubeDL
+        ie = TwitterIE(YoutubeDL({"quiet": True, "auto_init": False}))
+        alternate = {"id_str": "100", "extended_entities": {"media": [
+            {"id_str": "123", "type": "animated_gif"}]}}
+        with patch.object(TwitterIE, "_extract_status", TwitterIE._extract_status), \
+                patch.object(ie, "_call_graphql_api", return_value={}), \
+                patch.object(ie, "_call_syndication_api", return_value=alternate) as fallback:
+            evidence = levia_engine.capture_x_media()
+            self.assertEqual(ie._extract_status("100"), alternate)
+            fallback.assert_called_once_with("100")
+            self.assertEqual(evidence, {"123": "animated_gif"})
+            with self.assertRaises(levia_engine.BlockedConnection):
+                ie._extract_status("101")
+
+    def test_x_fallback_respects_access_and_transport_failures(self):
+        from yt_dlp import YoutubeDL
+        from yt_dlp.utils import ExtractorError
+        ie = TwitterIE(YoutubeDL({"quiet": True, "auto_init": False}))
+        with patch.object(TwitterIE, "_extract_status", TwitterIE._extract_status), \
+                patch.object(ie, "_call_graphql_api") as api, \
+                patch.object(ie, "_call_syndication_api") as fallback:
+            levia_engine.capture_x_media()
+            api.return_value = {"tweetResult": {"result": {"__typename": "TweetUnavailable", "reason": "Protected"}}}
+            with self.assertRaises(ExtractorError):
+                ie._extract_status("100")
+            api.return_value = {"tweetResult": {"result": {"legacy": {"id_str": "100", "full_text": "text"}}}}
+            self.assertEqual(ie._extract_status("100")["id_str"], "100")
+            api.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                ie._extract_status("100")
+            fallback.assert_not_called()
+
     def test_extracts_x_type_by_media_id(self):
         status = {"extended_entities": {"media": [
             {"id_str": "123", "type": "animated_gif"},
