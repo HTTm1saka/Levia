@@ -30,3 +30,12 @@ python scripts/restore-native.py
 ## 分发限制
 
 两端 FFmpeg 配置报告 LGPL 2.1 或更高，保留文件和管道、复制封装、音频及 GIF 处理，编码器为 AAC、libmp3lame、libopus、FLAC、GIF。关闭 FFmpeg 网络、硬件加速、普通视频编码及播放器。Android 启用 zlib，Windows 缺少 PNG/APNG 解码。LAME、mpg123 属 LGPL 系列，Opus、dav1d 使用 BSD 类许可，另需核对 GCC 运行库例外和 winpthreads 声明。Android 解包依赖含 Apache Commons Compress、Commons IO、Jackson 和 XZ。历史 Beta 声明包未覆盖全部变化，公开分发前还需补齐精确版本的许可证、对应源码、重链接材料和依赖审查。
+
+## Android 独立预览版
+
+在准备好原生依赖后执行 `./gradlew.bat :androidApp:assembleDebug -Ppreview`。输出为 `androidApp/build/outputs/apk/debug/androidApp-debug.apk`。该配置使用调试签名和独立包名 `org.ravenmedia.android.preview`，启用压缩并关闭应用调试。桌面显示「Levia 预览版」。它与原版的应用数据分开，不能覆盖正式版。后续覆盖预览版需要相同的签名证书。不得将此 APK 作为正式更新分发。
+
+1.1.1-preview.1 云端构建使用 JDK 17、Gradle 9.6.0、SDK 37.0 和 Build Tools 36.0.0。因本地 AAR 归档未公开，在隔离构建目录中用以下输入替代两项文件依赖，正式构建配置保持不变。
+
+- 从 [Next 固定提交](https://github.com/hussain-najeb/youtubedl-android-next/tree/ba0ca5e71bdfc5664311aeb0df11a9e70f7c53c2/main-lib) 将 main-lib 的 Kotlin 源码和 raw 资源并入 Android 主源码集。YoutubeDL.kt 导入 org.leviamedia.android.R 来引用同一份 ytdlp 资源。将上游 proguard-rules.pro 追加到构建目录的 levia-r8.pro。
+- 取 [Levia 1.1.0](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.0) 的 ARM64 APK（SHA-256 为 `3a043be6dbe4d608627cab31520a6b0ddc27d5b9647fbf6ceb15a44d8a70771f`）中 lib/arm64-v8a 下的七个非 AndroidX 运行库作为 jniLibs/arm64-v8a 输入。AndroidX 依赖由 Gradle 提供。应用代码、资源和清单重新编译。

@@ -19,7 +19,12 @@ android {
 
     }
 
-    val compact = providers.gradleProperty("compact").isPresent
+    val preview = providers.gradleProperty("preview").isPresent
+    val compact = providers.gradleProperty("compact").isPresent || preview
+    if (preview) {
+        require(!providers.gradleProperty("deviceSuite").isPresent && !providers.gradleProperty("emulatorTest").isPresent)
+        sourceSets["debug"].res.srcDir("src/preview/res")
+    }
     buildTypes {
         configureEach {
             if (name == "release" || (name == "debug" && compact)) {
@@ -29,6 +34,10 @@ android {
             }
         }
         debug {
+            if (preview) {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview.1"
+            }
             if (compact) isDebuggable = false
             if (providers.gradleProperty("deviceSuite").isPresent) {
                 applicationIdSuffix = ".integration"
