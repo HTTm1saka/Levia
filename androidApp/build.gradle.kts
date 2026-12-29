@@ -14,7 +14,7 @@ android {
         minSdk = 31
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 24
+        versionCode = 25
         versionName = providers.gradleProperty("leviaVersion").get()
 
     }
