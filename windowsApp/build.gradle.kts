@@ -104,7 +104,7 @@ val compressRuntime = tasks.register<Exec>("compressRuntime") {
     }
     commandLine(jdk.file("bin/jlink.exe").asFile, "--module-path", jdk.dir("jmods").asFile,
         "--add-modules", runtimeModules.joinToString(","), "--strip-debug", "--no-header-files",
-        "--no-man-pages", "--strip-native-commands", "--compress=2", "--output", target)
+        "--no-man-pages", "--strip-native-commands", "--compress=0", "--output", target)
 }
 
 // The Compose plugin assigns its default runtime when it registers packaging tasks.
@@ -121,7 +121,15 @@ val preparePlayback = tasks.register<Exec>("preparePlayback") {
     commandLine("pwsh", "-NoProfile", "-File", rootProject.file("scripts/Prepare-Playback.ps1"))
 }
 tasks.withType<JavaExec>().configureEach { dependsOn(preparePlayback) }
+val quickEntry = tasks.register<Exec>("quickEntry") {
+    val dll = layout.buildDirectory.file("native/QuickEntry.dll")
+    inputs.files("src/main/QuickEntry.c", "../scripts/Build-QuickEntry.ps1")
+    outputs.file(dll)
+    commandLine("pwsh", "-NoProfile", "-File", rootProject.file("scripts/Build-QuickEntry.ps1"),
+        "-Jdk", jdk17.get().metadata.installationPath.asFile, "-OutputFile", dll.get().asFile)
+}
 val stageComponents = tasks.register<Sync>("stageComponents") {
+    from(quickEntry) { into("common") }
     dependsOn(preparePlayback)
     val localTools = rootProject.layout.projectDirectory.dir(".raven-dev")
     from(localTools) {

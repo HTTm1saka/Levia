@@ -12,6 +12,10 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
@@ -28,6 +32,7 @@ import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.*
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import java.util.prefs.Preferences
 import javax.swing.JFileChooser
 import javax.swing.UIManager
@@ -35,22 +40,32 @@ import kotlinx.coroutines.*
 import org.leviamedia.core.*
 import org.leviamedia.local.*
 
-private val preferences = Preferences.userRoot().node("org/ravenmedia/desktop")
+private val preferences by lazy { Preferences.userRoot().node("org/ravenmedia/desktop") }
 private fun destination(): Path = Path.of(preferences.get("folder",
     Path.of(System.getProperty("user.home"), "Downloads", "Raven").toString()))
 
 fun main() {
     val root = Files.createDirectories(Path.of(System.getenv("LOCALAPPDATA"), "Raven"))
     FileChannel.open(root.resolve("app.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-        val lock = channel.tryLock() ?: return
-        lock.use {
+        // Closing the channel releases its lock, including failed startup.
+        if (channel.tryLock() == null) {
+            Files.setLastModifiedTime(root.resolve("app.lock"), java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()))
+            return
+        }
+        QuickEntry.start(preferences).use { entry ->
+            // Decode the icon and initialize AWT while SQLite restores the task list.
+            val appImage = CompletableFuture.supplyAsync {
+                Toolkit.getDefaultToolkit()
+                ImageIO.read(WindowsTasks::class.java.getResource("/levia.png"))
+            }
             val pipeline = Pipeline(Files.createDirectories(root.resolve("work")), components(root),
                 WindowsFiles(::destination), DouyinCookies(root.resolve("douyin.dat"), WindowsProtection),
                 SiteCookies(Website.BILIBILI, root.resolve("bilibili.dat"), WindowsProtection))
             TaskQueue(ProtectedTasks(WindowsTasks(root.resolve("tasks.db")), WindowsProtection), pipeline, 3, appBuild = displayVersion,
                 lookupLog = LookupLog(root.resolve("lookups.dat"), WindowsProtection)).use { queue ->
+                if (entry?.cancelled() == true) return
                 application(exitProcessOnExit = false) {
-                    val image = remember { ImageIO.read(WindowsTasks::class.java.getResource("/levia.png")) }
+                    val image = remember { appImage.join() }
                     val icon = remember { BitmapPainter(image.toComposeImageBitmap()) }
                     var visible by remember { mutableStateOf(true) }
                     var shell by remember { mutableStateOf<DesktopShell?>(null) }
@@ -75,12 +90,23 @@ fun main() {
                             savePresets = { preferences.put("presets", it) }) {
                             preferences.put("arguments", it)
                         } }
+                        var resumeTyping by remember { mutableStateOf(false) }
+                        LaunchedEffect(window) {
+                            if (entry != null) {
+                                while (!window.isShowing) delay(10)
+                                withFrameNanos { }
+                                if (!entry.transfer(workspace)) exitApplication()
+                                resumeTyping = entry.resumeTyping
+                            }
+                        }
+                        val restore = {
+                            visible = true
+                            window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
+                            window.toFront()
+                        }
+                        LaunchedEffect(window) { listenForLaunch(root, restore) }
                         DisposableEffect(window) {
-                            val integration = DesktopShell(window, image, {
-                                visible = true
-                                window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
-                                window.toFront()
-                            }, { currentExit() })
+                            val integration = DesktopShell(window, image, restore, { currentExit() })
                             shell = integration
                             registered = integration.register()
                             onDispose { integration.close() }
@@ -89,7 +115,7 @@ fun main() {
                         LaunchedEffect(shell, tasks, strings, notifications, visible) {
                             shell?.update(tasks, strings, notifications)
                         }
-                        LeviaWindow(workspace, language, { language = it }) {
+                        LeviaWindow(workspace, language, { language = it }, resumeTyping, { resumeTyping = false }) {
                             if (registered) {
                                 Command(strings[Label.TRAY], background) {
                                     background = !background
@@ -108,12 +134,30 @@ fun main() {
     }
 }
 
+// A second launcher touches only the lock in this profile. A blocked directory
+// watch consumes no polling cycles while the window is hidden in the tray.
+private suspend fun listenForLaunch(root: Path, restore: () -> Unit) {
+    val signal = Path.of("app.lock")
+    try {
+        root.fileSystem.newWatchService().use { watcher ->
+            root.register(watcher, StandardWatchEventKinds.ENTRY_MODIFY)
+            while (true) {
+                val key = runInterruptible(Dispatchers.IO) { watcher.take() }
+                if (key.pollEvents().any { it.context() == signal }) restore()
+                if (!key.reset()) break
+            }
+        }
+    } catch (_: java.io.IOException) {
+        // The tray's Open command is still available if watching isn't supported.
+    }
+}
+
 private val navigation = listOf(Label.HOME to "\uE80F", Label.TASKS to "\uE896", Label.HISTORY to "\uE81C",
     Label.SETTINGS to "\uE713")
 
 @Composable
 private fun WindowScope.LeviaWindow(workspace: Workspace, language: String, changeLanguage: (String) -> Unit,
-    shellSettings: @Composable () -> Unit) {
+    resumeTyping: Boolean, onResumed: () -> Unit, shellSettings: @Composable () -> Unit) {
     val updates = workspace.queue.updates
     LaunchedEffect(updates) { updates.start(displayVersion, false) }
     val updateState by updates.state.collectAsState()
@@ -184,7 +228,7 @@ private fun WindowScope.LeviaWindow(workspace: Workspace, language: String, chan
                             if (panel.problem != null) item { Text(strings.error(panel.problem!!)) }
                             when (page) {
                                 Label.HOME -> {
-                                    item { LinkInput(workspace, panel, strings) }
+                                    item { LinkInput(workspace, panel, strings, resumeTyping, onResumed) }
                                     item { Text(strings[Label.RECENT], fontSize = 20.sp) }
                                 }
                                 Label.ABOUT -> item { About(workspace, strings) }
@@ -248,11 +292,23 @@ private fun WindowScope.LeviaWindow(workspace: Workspace, language: String, chan
 }
 
 @Composable
-private fun LinkInput(workspace: Workspace, panel: Panel, strings: Strings) {
+private fun LinkInput(workspace: Workspace, panel: Panel, strings: Strings, resumeTyping: Boolean, onResumed: () -> Unit) {
     val theme = LocalFluent.current
-    BasicTextField(panel.text, workspace::input, textStyle = TextStyle(color = theme.ink, fontSize = 16.sp, fontFamily = Segoe),
+    val focus = remember { FocusRequester() }
+    var field by remember { mutableStateOf(TextFieldValue(panel.text)) }
+    LaunchedEffect(resumeTyping, panel.text) {
+        if (resumeTyping && panel.text.isNotEmpty()) {
+            field = TextFieldValue(panel.text, TextRange(panel.text.length))
+            focus.requestFocus()
+            onResumed()
+        }
+    }
+    BasicTextField(field.copy(text = panel.text), { value ->
+        field = value
+        if (value.text != panel.text) workspace.input(value.text)
+    }, textStyle = TextStyle(color = theme.ink, fontSize = 16.sp, fontFamily = Segoe),
         cursorBrush = SolidColor(theme.accent), maxLines = 6,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 102.dp).border(1.dp, theme.edge).padding(12.dp),
+        modifier = Modifier.focusRequester(focus).fillMaxWidth().heightIn(min = 102.dp).border(1.dp, theme.edge).padding(12.dp),
         decorationBox = { field ->
             if (panel.text.isEmpty()) Text(strings[Label.LINK], color = theme.secondary)
             field()

@@ -6,27 +6,27 @@
 Local processing · No ads · No telemetry · No account required</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.2"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.3"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## Download Levia 1.1.2
+## Download Levia 1.1.3
 
 **Android users upgrading from 0.2.8 or earlier must back up, uninstall, then reinstall.** The new release certificate prevents in-place updates from debug-signed builds. Save important files outside the app and note your settings first. Uninstalling clears private app data, including login sessions.
 
 | System | Installer | Signing |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.2/Levia-1.1.2-arm64.apk) | Release certificate, version code 26 |
-| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.2/Levia-1.1.2-windows-x64.msi) | Unsigned. Windows may display a security warning. |
+| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.3/Levia-1.1.3-arm64.apk) | Release certificate, version code 27 |
+| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.3/Levia-1.1.3-windows-x64.msi) | Unsigned. Windows may display a security warning. |
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.1.2/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.2)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.1.3/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.3)
 
 Stable releases from 1.0.0 onward can upgrade in place; data from standalone preview builds will not migrate.
 
-**What's new:** Fixed Bilibili video sharing in Traditional and Simplified Chinese and multi-part short links; X anonymous lookups now retry once on an empty result; added a 1–100 MB GIF limit with quality options, up to five encodes, keeping the source file if still over the limit.
+**What's new:** Fixed occasional missing redacted request records for some entries when downloading mixed Douyin galleries; enable the detailed request log. On Windows, you can enter a link and choose quick download or detailed configuration during startup before the full main window takes over; launching the app again restores the existing window.
 
 While running, Android and Windows check daily for stable Levia releases and automatically update yt-dlp (including EJS). In Settings → About Levia, you can disable either check, run it manually or restore the bundled engine. Open the update notice to download the installer in your browser and confirm installation. Python, the JS runtime and FFmpeg / FFprobe ship with Levia.
 
@@ -79,7 +79,7 @@ The left screenshot shows Home and recent downloads. The right shows Settings an
 
 ## Build from source
 
-On Windows x64, install PowerShell 7.4+, a full JDK 17, Android SDK Platform 37.0 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. Both platforms share one Gradle project. The first build needs internet access and enough disk space.
+On Windows x64, install PowerShell 7.4+, a full JDK 17, Android SDK Platform 37.0 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`. Both platforms share one Gradle project. The first build needs internet access and enough disk space. Building the Windows distribution package also requires x64 MinGW-w64 GCC (`gcc.exe`) available on PATH to compile the quick input control; ordinary users do not need to install it.
 
 Read the [native build guide](docs/NATIVE_BUILD.md) and [third-party notices](THIRD_PARTY_NOTICES.md), prepare the pinned components, then verify and restore dependencies from the project root. Older build helpers apply only to historical releases.
 

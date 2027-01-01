@@ -43,6 +43,9 @@ def transport(self, request):
         assert not request.headers.get("Cookie")
         import urllib.request
         levia_engine.start_trace(urllib.request.Request(url))
+        # Model a subprocess clock just ahead of the host on the first still image.
+        if url == cdn + "image?private=sentinel" and levia_engine.request_context.trace is not None:
+            levia_engine.request_context.trace["started"] += 250
         levia_engine.finish_trace(status=200)
         data = {cdn + "movie": Path(os.environ["TEST_CLIP"]).read_bytes(),
                 cdn + "image?private=sentinel": Path(os.environ["TEST_IMAGE"]).read_bytes(),

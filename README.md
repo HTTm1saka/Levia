@@ -6,27 +6,27 @@
 本地处理 · 无广告 · 零遥测 · 无需注册</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.2"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.3"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## 下载 Levia 1.1.2
+## 下载 Levia 1.1.3
 
 **Android 0.2.8 及更早版本用户请先备份，再卸载重装。** 1.0.0 启用正式签名，无法覆盖安装 0.2.8 及更早的调试签名版。请先将重要文件保存到应用目录之外，记下设置。卸载会清除应用私有数据，包括登录状态。
 
 | 系统 | 安装包 | 签名 |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.2/Levia-1.1.2-arm64.apk) | 正式证书签名，版本码 26 |
-| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.2/Levia-1.1.2-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
+| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.3/Levia-1.1.3-arm64.apk) | 正式证书签名，版本码 27 |
+| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.3/Levia-1.1.3-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
 
-[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.1.2/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.2)
+[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.1.3/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.3)
 
 1.0.0 及以后正式版可直接升级；独立预览版的数据不会迁移。
 
-**本次更新：** 修复 B 站繁简体视频分享与短链分 P；X 匿名解析空结果时重试一次；新增 GIF 1–100 MB 限制及质量选项，最多编码 5 次，仍超限时保留源文件。
+**本次更新：** 修复抖音混合图集下载时部分条目的脱敏请求记录偶发缺失，需开启详细日志；Windows 启动时可先输入链接并选择快速下载或详细配置，完整主界面随后接管，再次启动会恢复已运行窗口。
 
 Android 和 Windows 运行期间默认每天检查一次 Levia 正式版，并自动更新 yt-dlp（含 EJS）。在「设置 → 关于 Levia」可分别关闭、手动检查或恢复内置组件。发现应用新版时点击提示，在浏览器中下载安装包并自行确认安装。Python、JS 运行时和 FFmpeg / FFprobe 随应用更新。
 
@@ -79,7 +79,7 @@ Android 可在「设置 → 网站预设 → BILIBILI」选择「网页登录 B 
 
 ## 从源码构建
 
-在 Windows x64 上安装 PowerShell 7.4+、完整 JDK 17、Android SDK Platform 37.0 和 Build Tools 36.0.0。设置 `JAVA_HOME` 和 `ANDROID_HOME`。两个平台共用 Gradle 工程，首次构建需要网络和足够的磁盘空间。
+在 Windows x64 上安装 PowerShell 7.4+、完整 JDK 17、Android SDK Platform 37.0 和 Build Tools 36.0.0。设置 `JAVA_HOME` 和 `ANDROID_HOME`。两个平台共用 Gradle 工程，首次构建需要网络和足够的磁盘空间。构建 Windows 分发包还需要 PATH 中可用的 x64 MinGW-w64 GCC (`gcc.exe`)，用于编译快速输入控件；普通用户无需安装。
 
 先阅读[原生组件构建说明](docs/NATIVE_BUILD.md)和[第三方组件说明](THIRD_PARTY_NOTICES.md)，准备指定组件，再从项目根目录校验并恢复依赖。旧版构建助手只适用于历史版本。
 

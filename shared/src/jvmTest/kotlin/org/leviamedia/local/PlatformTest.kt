@@ -9,6 +9,23 @@ import kotlinx.serialization.json.Json
 import org.leviamedia.core.*
 
 class PlatformTest {
+    @Test fun liveTraceClockKeepsLateEvidenceAndRejectsImplausibleTimes() {
+        val clock = TraceClock()
+        val response = RequestTrace(1, 0, 1001L, 0L, "GET", "-", "direct", "unknown", true,
+            200, "OK", "2026.12.12")
+        val first = response.copy(started = clock.start(response, 1000L))
+        assertEquals(1000L, first.started)
+        val requests = Diagnostics.recentRequests(listOf(first), 1000L)
+        assertEquals(listOf(first), requests)
+        val update = response.copy(started = clock.start(response, 1200L), elapsed = 4L)
+        assertEquals(listOf(first.copy(elapsed = 4L)), Diagnostics.record(requests, update))
+        assertEquals(1001L, TraceClock().start(response, 1200L))
+        assertEquals(900L, clock.start(response.copy(number = 2, started = 900L), 1000L))
+        val future = response.copy(number = 3, started = 2500L)
+        assertEquals(2500L, clock.start(future, 1000L))
+        assertTrue(Diagnostics.recentRequests(listOf(response, future), 1000L).isEmpty())
+    }
+
     @Test fun earlyConfirmationOnlyAcceptsOneKnownItem() {
         val panel = Panel(loading = true, configuring = true, selection = SourceLink("https://b23.tv/example", Website.BILIBILI))
         val stream = MediaStream("1", "mp4", "avc1", null, null, null, null, null, null)

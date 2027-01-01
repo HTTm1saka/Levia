@@ -39,6 +39,22 @@ import org.leviamedia.core.Website
 import org.leviamedia.core.DownloadOptions
 import org.leviamedia.core.Watermark
 
+// Python and the host can sample the same Windows wall clock at different
+// resolutions. Correct only small leads on live messages, never stored history.
+// A later extractor decision must reuse the HTTP response's corrected start.
+internal class TraceClock {
+    private val corrections = linkedMapOf<Int, Long>()
+
+    fun start(row: RequestTrace, received: Long): Long {
+        corrections[row.number]?.let { return it }
+        if (row.started - received !in 1L..1000L) return row.started
+        // Keep at most the number of requests retained in diagnostics.
+        if (corrections.size >= 64) corrections.remove(corrections.keys.first())
+        corrections[row.number] = received
+        return received
+    }
+}
+
 class YtDlp(private val components: LocalComponents, private val settings: EngineSettings = EngineSettings(),
             private val trace: ((RequestTrace) -> Unit)? = null) {
     internal var onCanonical: ((SourceLink) -> Unit)? = null
@@ -139,6 +155,7 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
         select: (suspend (String) -> String)? = null,
     ): JsonElement {
         val run = runs.incrementAndGet()
+        val requestClock = TraceClock()
         val result = AtomicReference<JsonElement>()
         val failure = AtomicReference<FailureCode>()
         val detail = AtomicReference<NetworkDetail>()
@@ -178,6 +195,7 @@ class YtDlp(private val components: LocalComponents, private val settings: Engin
                     "request" -> if (trace != null) {
                         val row = runCatching { Json.decodeFromString<RequestTrace>(message[1].toString()) }.getOrNull()
                         if (row != null) trace.invoke(row.copy(run = run,
+                            started = requestClock.start(row, System.currentTimeMillis()),
                             stage = if (downloading) Stage.DOWNLOADING else Stage.RESOLVING))
                     }
                     "detail" -> detail.set(NetworkDetail.entries.find { it.name == message[1].jsonPrimitive.content })
