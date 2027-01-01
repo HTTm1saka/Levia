@@ -28,6 +28,8 @@ Stable releases from 1.0.0 onward can upgrade in place; data from standalone pre
 
 **What's new:** Fixed occasional missing redacted request records for some entries when downloading mixed Douyin galleries; enable the detailed request log. On Windows, you can enter a link and choose quick download or detailed configuration during startup before the full main window takes over; launching the app again restores the existing window.
 
+**Post-release verification:** The 1.1.3 APK, MSI and checksum manifest were downloaded again from their public links. Both installers' SHA-256 hashes match the manifest and GitHub asset digests. The APK verifies under the release certificate, which is the same as in 1.1.2. Stable 1.1.2 clients on both Android and Windows detect this update and resolve the correct installer.
+
 While running, Android and Windows check daily for stable Levia releases and automatically update yt-dlp (including EJS). In Settings → About Levia, you can disable either check, run it manually or restore the bundled engine. Open the update notice to download the installer in your browser and confirm installation. Python, the JS runtime and FFmpeg / FFprobe ship with Levia.
 
 ## Douyin browser fallback
