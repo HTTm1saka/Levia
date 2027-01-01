@@ -84,7 +84,7 @@ internal fun RecordCover(workspace: Workspace, state: TaskState, strings: String
 @Composable
 internal fun DownloadHome(
     workspace: Workspace, panel: Panel, strings: Strings, recent: List<TaskState>, shared: Boolean,
-    close: () -> Unit, showLog: (LogText) -> Unit, row: @Composable (TaskState) -> Unit,
+    close: () -> Unit, showLog: (LogText) -> Unit, newVersion: String?, row: @Composable (TaskState) -> Unit,
 ) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -101,7 +101,15 @@ internal fun DownloadHome(
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             if (!imeOpen || height >= 300.dp) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.appName, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { workspace.navigate(Label.ABOUT) }) {
+                        Column {
+                            Text(strings[Label.ABOUT_UPDATES])
+                            if (newVersion != null) Text(strings[Label.NEW_VERSION] + " " + newVersion,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
                 if (shared) TextButton(onClick = close) { Text(strings[Label.CANCEL]) }
                 TextButton(onClick = { workspace.navigate(Label.SETTINGS) }) { Text(strings[Label.SETTINGS]) }
             }

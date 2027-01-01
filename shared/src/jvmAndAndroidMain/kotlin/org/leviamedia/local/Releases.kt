@@ -9,8 +9,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 
+internal fun retryTime(reset: String?, retryAfter: String?, now: Instant = Instant.now()): Instant? {
+    val retry = retryAfter?.toLongOrNull()?.takeIf { it in 1..86400 }?.let { now.plusSeconds(it) }
+    val quota = reset?.toLongOrNull()?.takeIf { it > now.epochSecond && it <= now.epochSecond + 86400 }
+        ?.let { Instant.ofEpochSecond(it) }
+    return retry ?: quota
+}
+
 data class ReleaseResult(val status: Label, val tag: String? = null, val notes: String = "",
-                         val asset: String? = null, val reset: Instant? = null)
+                         val asset: String? = null, val reset: Instant? = null,
+                         val available: Boolean = status == Label.NEW_VERSION)
 
 object Releases {
     private const val project = "HTTm1saka/Levia"
@@ -106,7 +114,7 @@ object Releases {
             val body = if (status == 200) http.inputStream.bufferedReader().use { it.readText() } else ""
             return Page(status, body, http.getHeaderField("Link")?.contains("rel=\"next\"") == true,
                 http.getHeaderField("X-RateLimit-Remaining") == "0" || http.getHeaderField("Retry-After") != null,
-                http.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()?.let { runCatching { Instant.ofEpochSecond(it) }.getOrNull() })
+                retryTime(http.getHeaderField("X-RateLimit-Reset"), http.getHeaderField("Retry-After")))
         } finally { http.disconnect() }
     }
 }

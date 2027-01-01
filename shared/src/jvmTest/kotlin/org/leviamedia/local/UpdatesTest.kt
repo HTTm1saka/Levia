@@ -2,6 +2,7 @@
 package org.leviamedia.local
 
 import java.nio.file.Files
+import java.time.Instant
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
@@ -10,6 +11,70 @@ import kotlinx.coroutines.test.advanceTimeBy
 import org.leviamedia.core.Label
 
 class UpdatesTest {
+    @Test fun androidBundledNightlyCanUpgradeToStable() = runBlocking {
+        val version = "2026.11.04.232659"
+        assertFalse(EngineRelease.validVersion(version))
+        assertFalse(validBundledVersion("2026.11.04.250000"))
+        assertFalse(validBundledVersion("2026.02.30.232659"))
+        val root = Files.createTempDirectory("levia-nightly")
+        val bundled = LocalComponents(root, root, null, null, root, root, root, LocalProcesses(emptyMap()))
+        val bytes = "2026.12.12".encodeToByteArray()
+        val release = EngineRelease("2026.12.12", bytes.inputStream().sha256(), bytes.size)
+        val store = EngineStore(root, bundled) { _, _, smoke -> if (smoke) release.version else version }
+        try {
+            store.restore()
+            assertEquals(version, store.version)
+            assertFalse(store.install(release.copy(version = "2026.11.04")) { error("downgrade") })
+            assertTrue(store.install(release) { bytes })
+            assertEquals(release.version, store.version)
+            store.reset()
+            assertEquals(version, store.version)
+        } finally { root.toFile().deleteRecursively() }
+        Unit
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun rateLimitAndLocalVersionFailureAreDistinct() = runTest {
+        val now = Instant.now()
+        val retry = now.plusSeconds(120)
+        assertEquals(retry, retryTime(null, "120", now))
+        assertEquals(retry, retryTime(retry.epochSecond.toString(), "120", now))
+        assertNull(retryTime("0", "-1", now))
+        val root = Files.createTempDirectory("levia-limit")
+        val bundled = LocalComponents(root, root, null, null, root, root, root, LocalProcesses(emptyMap()))
+        var probes = 0
+        var requests = 0
+        var checks = 0
+        val updates = Updates(backgroundScope, EngineStore(root, bundled) { _, _, _ ->
+            if (++probes <= 2) error("startup failed")
+            "2025.11.12"
+        }, { _, _ ->
+            if (++checks == 1) ReleaseResult(Label.NEW_VERSION, "v2.0.0")
+            else ReleaseResult(Label.RATE_LIMIT, reset = retry)
+        },
+            { requests++; throw EngineRateLimit(retry) })
+        try {
+            updates.start("1.0.0", true)
+            runCurrent()
+            assertEquals(Label.ENGINE_PROBE, updates.state.value.engineStatus)
+            assertEquals(0, requests)
+            updates.checkApp()
+            runCurrent()
+            val limited = assertNotNull(updates.state.value.release)
+            assertEquals(Label.RATE_LIMIT, limited.status)
+            assertTrue(limited.available)
+            assertEquals("v2.0.0", limited.tag)
+            updates.checkEngine()
+            runCurrent()
+            assertEquals(Label.RATE_LIMIT, updates.state.value.engineStatus)
+            assertEquals(retry, updates.state.value.engineReset)
+            assertEquals("2025.11.12", updates.state.value.engineVersion)
+            updates.checkEngine(false)
+            runCurrent()
+            assertEquals(1, requests)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun officialAssetOnly() {
         val release = EngineRelease("2026.12.12", "a".repeat(64), 32)
         val asset = """{"name":"yt-dlp","browser_download_url":"${release.url}","size":32,"digest":"sha256:${release.hash}"}"""

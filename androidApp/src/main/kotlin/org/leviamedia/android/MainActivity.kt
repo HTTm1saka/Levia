@@ -157,13 +157,13 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
     val updates = workspace.queue.updates
     LaunchedEffect(updates) { updates.start(BuildConfig.VERSION_NAME, true) }
     val updateState by updates.state.collectAsState()
-    val newer = updateState.release?.takeIf { it.status == Label.NEW_VERSION }
+    val newer = updateState.release?.takeIf { it.available }
     val panel by workspace.panel.collectAsState()
     val tasks by workspace.queue.states.collectAsState()
     DisposableEffect(workspace) { onDispose { workspace.cancelPreview() } }
     val context = LocalContext.current
     val navigation = listOf(Label.HOME, Label.TASKS, Label.HISTORY)
-    BackHandler(panel.page != Label.HOME) { workspace.navigate(if (panel.page == Label.ABOUT) Label.SETTINGS else Label.HOME) }
+    BackHandler(panel.page != Label.HOME) { workspace.navigate(Label.HOME) }
     val active = tasks.any { it.stage.isActive }
     LaunchedEffect(active) {
         if (active) {
@@ -172,7 +172,7 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
         }
     }
     Scaffold(topBar = {
-        if (newer != null && panel.page != Label.ABOUT) {
+        if (newer != null && panel.page != Label.ABOUT && panel.page != Label.HOME) {
             TextButton({ workspace.navigate(Label.ABOUT) }, Modifier.fillMaxWidth().statusBarsPadding()) {
                 Text("Levia · " + strings[Label.NEW_VERSION] + " " + newer.tag)
             }
@@ -190,7 +190,7 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
         AnimatedContent(panel.page, Modifier.padding(inset).consumeWindowInsets(inset).imePadding()) { page ->
             val visible = tasks.forPage(page)
             if (page == Label.HOME) {
-                DownloadHome(workspace, panel, strings, visible, shared, close, showLog) { state ->
+                DownloadHome(workspace, panel, strings, visible, shared, close, showLog, newer?.tag) { state ->
                     TaskRow(workspace, state, strings, showLog)
                 }
                 return@AnimatedContent

@@ -4,6 +4,7 @@ package org.leviamedia.local
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.Properties
+import java.time.Instant
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -18,6 +19,7 @@ data class UpdateState(
     val engineVersion: String? = null,
     val external: Boolean = false,
     val engineStatus: Label? = null,
+    val engineReset: Instant? = null,
     val saveFailed: Boolean = false,
 )
 
@@ -52,17 +54,29 @@ class Updates internal constructor(
             } catch (_: Exception) {
                 mutable.update { it.copy(autoApp = false, autoEngine = false, saveFailed = true) }
             }
+            fun retryAt(key: String) = prefs.getProperty(key + "Retry")?.toLongOrNull()?.let {
+                Instant.ofEpochMilli(it).takeIf { time -> time > Instant.now() }
+            }
+            val appRetry = retryAt("app")
+            val engineRetry = retryAt("engine")
             mutable.update { it.copy(
                 autoApp = prefs.getProperty("autoApp")?.toBoolean() ?: it.autoApp,
                 autoEngine = prefs.getProperty("autoEngine")?.toBoolean() ?: it.autoEngine,
-                release = if (prefs["appVersion"] == current) prefs.getProperty("tag")?.let { tag ->
-                    Releases.cached(current, android, tag, prefs.getProperty("asset"))
-                } else null
+                release = if (prefs["appVersion"] == current) {
+                    val cached = Releases.cached(current, android, prefs.getProperty("tag").orEmpty(), prefs.getProperty("asset"))
+                    if (appRetry == null) cached else ReleaseResult(Label.RATE_LIMIT, cached?.tag,
+                        asset = cached?.asset, reset = appRetry, available = cached?.available == true)
+                } else null,
+                engineStatus = if (engineRetry != null) Label.RATE_LIMIT else null,
+                engineReset = engineRetry
             ) }
             try {
                 store.restore()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutable.update { it.copy(engineStatus = Label.ENGINE_FAILED) } }
+            catch (_: Exception) {
+                mutable.update { it.copy(engineStatus = if (store.version == null) Label.ENGINE_PROBE else Label.ENGINE_FAILED,
+                    engineReset = null) }
+            }
             mutable.update { it.copy(ready = true, engineVersion = store.version, external = store.external) }
             while (isActive) {
                 // Avoid competing for the first connection to api.github.com on a cold start.
@@ -99,10 +113,15 @@ class Updates internal constructor(
         }
     }
 
-    private fun pending(key: String) = due(prefs.getProperty(key)?.toLongOrNull() ?: 0L,
-        System.currentTimeMillis(), prefs.getProperty(key + "Ok").toBoolean())
+    private fun pending(key: String): Boolean {
+        val retry = prefs.getProperty(key + "Retry")?.toLongOrNull()
+        val now = System.currentTimeMillis()
+        if (retry != null && retry <= now + 86_400_000L) return now >= retry
+        return due(prefs.getProperty(key)?.toLongOrNull() ?: 0L, now, prefs.getProperty(key + "Ok").toBoolean())
+    }
 
-    private fun Properties.record(key: String, ok: Boolean) {
+    private fun Properties.record(key: String, ok: Boolean, retry: Instant? = null) {
+        if (retry == null) remove(key + "Retry") else setProperty(key + "Retry", retry.toEpochMilli().toString())
         setProperty(key, System.currentTimeMillis().toString())
         setProperty(key + "Ok", ok.toString())
     }
@@ -112,15 +131,21 @@ class Updates internal constructor(
             if (!appLock.tryLock()) return@launch
             try {
                 if (!manual && (!state.value.autoApp || prefs["appVersion"] == current && !pending("app"))) return@launch
+                val previous = state.value.release
                 mutable.update { it.copy(release = ReleaseResult(Label.LOOKING)) }
                 var result = releases(current, android)
                 if (!manual && result.status == Label.UPDATE_NETWORK) {
                     delay(1500)
                     if (state.value.autoApp) result = releases(current, android)
                 }
+                // A temporary failure must not erase a validated upgrade or its installer.
+                if (result.status in listOf(Label.RATE_LIMIT, Label.UPDATE_NETWORK, Label.API_ERROR) &&
+                    previous?.available == true) {
+                    result = result.copy(tag = previous.tag, asset = previous.asset, available = previous.available)
+                }
                 mutable.update { it.copy(release = result) }
                 save {
-                    record("app", result.status in listOf(Label.CURRENT, Label.NEW_VERSION, Label.NO_STABLE))
+                    record("app", result.status in listOf(Label.CURRENT, Label.NEW_VERSION, Label.NO_STABLE), result.reset)
                     setProperty("appVersion", current)
                     setProperty("tag", result.tag.orEmpty())
                     setProperty("asset", result.asset.orEmpty())
@@ -143,7 +168,8 @@ class Updates internal constructor(
             if (!engineLock.tryLock()) return@launch
             try {
                 if (!manual && (!state.value.autoEngine || !pending("engine"))) return@launch
-                mutable.update { it.copy(engineStatus = Label.LOOKING) }
+                mutable.update { it.copy(engineStatus = Label.LOOKING, engineReset = null) }
+                var retry: Instant? = null
                 val status = try {
                     if (reset) {
                         store.reset()
@@ -166,11 +192,14 @@ class Updates internal constructor(
                         }
                     }
                 } catch (e: CancellationException) { throw e }
-                catch (_: EngineRateLimit) { Label.RATE_LIMIT }
-                catch (_: java.io.IOException) { Label.UPDATE_NETWORK }
-                catch (_: Exception) { Label.ENGINE_FAILED }
-                mutable.update { it.copy(engineStatus = status, engineVersion = store.version, external = store.external) }
-                if (status != null) save { record("engine", status == Label.CURRENT || status == Label.ENGINE_DONE) }
+                catch (e: EngineRateLimit) {
+                    retry = e.reset
+                    Label.RATE_LIMIT
+                }
+                catch (_: java.io.IOException) { if (store.version == null) Label.ENGINE_PROBE else Label.UPDATE_NETWORK }
+                catch (_: Exception) { if (store.version == null) Label.ENGINE_PROBE else Label.ENGINE_FAILED }
+                mutable.update { it.copy(engineStatus = status, engineReset = retry, engineVersion = store.version, external = store.external) }
+                if (status != null) save { record("engine", status == Label.CURRENT || status == Label.ENGINE_DONE, retry) }
             } finally { engineLock.unlock() }
         }
     }

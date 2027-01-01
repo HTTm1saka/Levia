@@ -35,7 +35,7 @@ internal data class EngineRelease(val version: String, val hash: String, val siz
     }
 }
 
-internal class EngineRateLimit : Exception()
+internal class EngineRateLimit(val reset: java.time.Instant? = null) : Exception()
 
 internal object EngineSource {
     suspend fun latest() = EngineRelease.parse(read(
@@ -61,7 +61,10 @@ internal object EngineSource {
                     require(url.protocol == "https" && url.userInfo == null && url.port == -1 &&
                         url.host in setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com"))
                 } else {
-                    if (code == 403 || code == 429) throw EngineRateLimit()
+                    if (code == 429 || code == 403 && (http.getHeaderField("X-RateLimit-Remaining") == "0" ||
+                            http.getHeaderField("Retry-After") != null)) {
+                        throw EngineRateLimit(retryTime(http.getHeaderField("X-RateLimit-Reset"), http.getHeaderField("Retry-After")))
+                    }
                     if (code != 200) throw java.io.IOException()
                     require(http.contentLengthLong <= limit)
                     return http.inputStream.use { input ->
@@ -81,6 +84,13 @@ internal object EngineSource {
         }
         error("Too many redirects")
     }
+}
+
+// Android may bundle a nightly build with an HHmmss suffix. Only the local
+// baseline accepts it. Remote releases still require an exact stable date.
+internal fun validBundledVersion(value: String): Boolean {
+    if (!EngineRelease.validVersion(value.take(10))) return false
+    return value.length == 10 || value.substring(10).matches(Regex("""\.(?:[01]\d|2[0-3])[0-5]\d[0-5]\d"""))
 }
 
 // Each extractor keeps its immutable LocalComponents snapshot until it exits.
@@ -106,7 +116,7 @@ internal class EngineStore(
     suspend fun restore() {
         Files.createDirectories(root)
         val installed = probe(bundled, false)
-        require(EngineRelease.validVersion(installed))
+        require(validBundledVersion(installed))
         base = installed
         version = installed
         if (Files.exists(pointer)) {
