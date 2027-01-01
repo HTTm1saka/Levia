@@ -8,6 +8,8 @@ Windows 运行和打包任务会调用 `scripts/Prepare-Playback.ps1`，需要 P
 
 使用 PowerShell 7.4+、Temurin 17、SDK Platform 37.0、Build Tools 36.0.0，设置 JAVA_HOME 和 ANDROID_HOME。使用 Windows x64 和 WiX 构建 MSI。
 
+Android `debug` 构建默认启用 compact（R8 代码与资源压缩，并关闭应用调试），本地附加调试器时使用 `-Pcompact=false`。`compactEngine` 任务需要带 `lzma` 的 Python 3.10+，优先使用本地 `.raven-dev/python/python.exe`，其次使用 PATH 中的 `python`。脚本在构建目录生成 AAR 副本，对 yt-dlp 的全部文件统一做 XZ 压缩，并允许 R8 裁剪未调用的封装库接口。应用首次初始化或引擎升级时将其还原成 Python 可加载的 ZIP。更换上游 AAR 时，在全新安装的压缩构建上运行 `EngineArchiveTest`，检查初始化、模块导入和二次启动复用。`python scripts/check-apk-size.py <ARM64 APK>` 核对 21 MB 的 APK 上限，并按 4 KiB 块估算首次启动后的可计文件占用（不含系统优化产物与缓存）。验收体积时，分别统计 ARM64 APK 以及安装目录与首次启动后的私有数据，计入系统提取的原生库和展开的 Python、FFmpeg。
+
 ```powershell
 python scripts/restore-native.py
 ./scripts/Prepare-Windows.ps1

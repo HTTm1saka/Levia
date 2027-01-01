@@ -20,7 +20,8 @@ android {
     }
 
     val preview = providers.gradleProperty("preview").isPresent
-    val compact = providers.gradleProperty("compact").isPresent || preview
+    // Keep normal APKs small. Opt out only when attaching a debugger locally.
+    val compact = preview || providers.gradleProperty("compact").orNull != "false"
     if (preview) {
         require(!providers.gradleProperty("deviceSuite").isPresent && !providers.gradleProperty("emulatorTest").isPresent)
         sourceSets["debug"].res.srcDir("src/preview/res")
@@ -67,8 +68,20 @@ kotlin {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
+val compactEngine = tasks.register<Exec>("compactEngine") {
+    val script = rootProject.file("scripts/compact-engine.py")
+    val original = file("libs/next-main-lib.aar")
+    val output = layout.buildDirectory.file("engine/next-main-lib.aar").get().asFile
+    inputs.files(script, original)
+    outputs.file(output)
+    val bundled = rootProject.file(".raven-dev/python/python.exe")
+    val python = if (bundled.exists()) bundled.absolutePath else "python"
+    commandLine(python, script, original, output)
+}
+
 dependencies {
-    implementation(files("libs/next-main-lib.aar", if (providers.gradleProperty("emulatorTest").isPresent) "libs/next-emulator.aar" else "libs/next-natives.aar"))
+    implementation(files(compactEngine))
+    implementation(files(if (providers.gradleProperty("emulatorTest").isPresent) "libs/next-emulator.aar" else "libs/next-natives.aar"))
     implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
     implementation("com.fasterxml.jackson.core:jackson-annotations:2.23")
     implementation("commons-io:commons-io:2.22.0")

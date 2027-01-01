@@ -12,9 +12,15 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.database.sqlite.transaction
 import org.foss.youtube.next.YoutubeDL
+import org.tukaani.xz.SingleXZInputStream
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.leviamedia.core.*
@@ -120,11 +126,43 @@ class AndroidFiles(private val resolver: ContentResolver,
     }
 }
 
+// The upstream initializer copies the raw resource on install or upgrade.
+// Replace it atomically so an interrupted first launch can retry from XZ.
+internal fun prepareZipApp(archive: Path) {
+    Files.newInputStream(archive).buffered().use { input ->
+        input.mark(2)
+        if (input.read() == 'P'.code && input.read() == 'K'.code) return
+        input.reset()
+        val temp = Files.createTempFile(archive.parent, "yt-dlp", ".tmp")
+        try {
+            ZipInputStream(SingleXZInputStream(input)).use { source ->
+                ZipOutputStream(Files.newOutputStream(temp).buffered()).use { output ->
+                    output.setLevel(9)
+                    var hasMain = false
+                    while (true) {
+                        val entry = source.nextEntry ?: break
+                        if (entry.name == "__main__.py") hasMain = true
+                        output.putNextEntry(ZipEntry(entry.name))
+                        source.copyTo(output)
+                        output.closeEntry()
+                    }
+                    check(hasMain) { "Missing yt-dlp entry point" }
+                }
+            }
+            Files.move(temp, archive, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+    }
+}
+
 fun prepareComponents(context: Context, route: (String) -> String = SystemRoute(context)): LocalComponents {
     val root = context.noBackupFilesDir.toPath()
     val bin = Paths.get(context.applicationInfo.nativeLibraryDir)
     runBlocking { YoutubeDL.initializeLib(context) }
     val engineRoot = root.resolve(YoutubeDL.baseName)
+    val archive = engineRoot.resolve(YoutubeDL.ytdlpDirName).resolve(YoutubeDL.ytdlpBin)
+    prepareZipApp(archive)
     val python = engineRoot.resolve("packages/python/usr")
     val sharedLibraries = "${python.resolve("lib")}:${YoutubeDL.getFFLibPath()}"
     val aria = bin.resolve("libaria2c.so").takeIf { Files.isExecutable(it) }
@@ -141,7 +179,7 @@ fun prepareComponents(context: Context, route: (String) -> String = SystemRoute(
         "SSL_CERT_FILE" to YoutubeDL.getCaCertPath(),
     )
     return LocalComponents(
-        bin.resolve("libpython.so"), engineRoot.resolve(YoutubeDL.ytdlpDirName).resolve(YoutubeDL.ytdlpBin),
+        bin.resolve("libpython.so"), archive,
         null, "quickjs:$bin/libqjs-cli.so", YoutubeDL.getFFmpegBinary().toPath(), YoutubeDL.getFFprobeBinary().toPath(),
         bridge, LocalProcesses(environment, systemRoute = route), onePass = true, aria2c = aria,
         browserPlayback = { id -> browserPlayback(context.applicationContext, id) },
