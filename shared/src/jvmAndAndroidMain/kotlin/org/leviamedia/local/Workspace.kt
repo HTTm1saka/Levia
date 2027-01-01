@@ -15,6 +15,7 @@ data class Panel(
     val selection: SourceLink? = null,
     val item: MediaItem? = null,
     val options: DownloadOptions = DownloadOptions(),
+    val gifDraft: GifDraft? = null,
     val problem: FailureCode? = null,
     val requests: List<RequestTrace> = emptyList(),
     val offset: Int = 0,
@@ -57,6 +58,8 @@ class Workspace(
     private val savePresets: (String) -> Unit = {},
     initialAudio: String = "{}",
     private val saveAudio: (String) -> Unit = {},
+    initialGif: String = "{}",
+    private val saveGif: (String) -> Unit = {},
     private val saveSettings: (String) -> Unit = {},
 ) {
     private val presets = MutableStateFlow(kotlinx.serialization.json.Json.decodeFromString<Map<Website, SitePreset>>(initialPresets))
@@ -72,7 +75,7 @@ class Workspace(
 
     private fun defaults(site: Website): DownloadOptions {
         val preset = presetFor(site)
-        return preset.snapshot().copy(useCookie = site == Website.BILIBILI && preset.useBiliCookie)
+        return preset.snapshot().copy(gif = gifSettings.value, useCookie = site == Website.BILIBILI && preset.useBiliCookie)
     }
 
     fun receive(value: String) {
@@ -85,6 +88,25 @@ class Workspace(
             Reception.DETAILS -> configure()
             Reception.ASK -> Unit
         }
+    }
+
+    private val gifSettings = MutableStateFlow(kotlinx.serialization.json.Json.decodeFromString<GifOptions>(initialGif))
+    val gifDefaults = gifSettings.asStateFlow()
+
+    fun setGif(value: GifOptions) {
+        saveGif(kotlinx.serialization.json.Json.encodeToString(value))
+        gifSettings.value = value
+    }
+
+    fun editGif(draft: GifDraft) {
+        mutable.update { panel ->
+            if (panel.submitting) panel else panel.copy(gifDraft = draft,
+                options = panel.options.copy(gif = draft.value?.copy(keepSource = panel.options.gif.keepSource) ?: panel.options.gif))
+        }
+    }
+
+    fun retryGif(state: TaskState, value: GifOptions) {
+        scope.launch { queue.retry(state.spec.id, gif = value) }
     }
 
     private val audioSettings = MutableStateFlow(kotlinx.serialization.json.Json.decodeFromString<AudioSettings>(initialAudio))
@@ -209,7 +231,7 @@ class Workspace(
         }
         val options = base.copy(mediaIndex = index, webParser = web ?: douyin, useCookie = cookie ?: base.useCookie)
         mutable.update { it.copy(loading = true, useDefaults = false, offset = offset, selection = source, item = null, poster = null, configuring = show,
-            options = options, problem = null, requests = emptyList()) }
+            gifDraft = null, options = options, problem = null, requests = emptyList()) }
         lookup = scope.launch {
             try {
                 delay(debounce)
@@ -257,6 +279,8 @@ class Workspace(
     fun submit() {
         val current = mutable.value
         if (current.submitting || current.loading) return
+        if (current.gifDraft != null && current.gifDraft.value == null &&
+            current.item?.let { current.options.output(it) } == OutputFormat.GIF) return
         if ((current.item?.album == true || current.item?.entries?.isNotEmpty() == true) && current.selected.isEmpty()) return
         val links = when {
             current.selection != null -> listOf(current.selection)
@@ -279,6 +303,8 @@ class Workspace(
         val options = current.options
         val engine = saved.value
         val audioOptions = audio.value
+
+        val batchGif = gifSettings.value
         scope.launch {
             try {
                 if (current.selected.isNotEmpty() && current.selection != null) {
@@ -299,7 +325,7 @@ class Workspace(
                 } else {
                     val tasks = links.map { link ->
                         val chosen = when {
-                            current.selection == null -> defaults(link.website)
+                            current.selection == null -> defaults(link.website).copy(gif = batchGif)
                             link.website == Website.DOUYIN -> options.pin(requireNotNull(current.item))
                             else -> options
                         }

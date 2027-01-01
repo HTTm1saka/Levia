@@ -33,9 +33,15 @@ python scripts/restore-native.py
 
 ## Android 独立预览版
 
-在准备好原生依赖后执行 `./gradlew.bat :androidApp:assembleDebug -Ppreview`。输出为 `androidApp/build/outputs/apk/debug/androidApp-debug.apk`。该配置使用调试签名和独立包名 `org.ravenmedia.android.preview`，启用压缩并关闭应用调试。桌面显示「Levia 预览版」。它与原版的应用数据分开，不能覆盖正式版。后续覆盖预览版需要相同的签名证书。不得将此 APK 作为正式更新分发。
+在准备好原生依赖后执行 `./gradlew.bat :androidApp:assembleDebug -Ppreview`。输出为 `androidApp/build/outputs/apk/debug/androidApp-debug.apk`。该配置使用调试签名和独立包名 `org.ravenmedia.android.preview2`，启用压缩并关闭应用调试。桌面显示「Levia 预览版 2」。它与原版的应用数据分开，不能覆盖正式版。后续覆盖预览版需要相同的签名证书。不得将此 APK 作为正式更新分发。
 
 1.1.1-preview.1 云端构建使用 JDK 17、Gradle 9.6.0、SDK 37.0 和 Build Tools 36.0.0。因本地 AAR 归档未公开，在隔离构建目录中用以下输入替代两项文件依赖，正式构建配置保持不变。
 
 - 从 [Next 固定提交](https://github.com/hussain-najeb/youtubedl-android-next/tree/ba0ca5e71bdfc5664311aeb0df11a9e70f7c53c2/main-lib) 将 main-lib 的 Kotlin 源码和 raw 资源并入 Android 主源码集。YoutubeDL.kt 导入 org.leviamedia.android.R 来引用同一份 ytdlp 资源。将上游 proguard-rules.pro 追加到构建目录的 levia-r8.pro。
 - 取 [Levia 1.1.0](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.0) 的 ARM64 APK（SHA-256 为 `3a043be6dbe4d608627cab31520a6b0ddc27d5b9647fbf6ceb15a44d8a70771f`）中 lib/arm64-v8a 下的七个非 AndroidX 运行库作为 jniLibs/arm64-v8a 输入。AndroidX 依赖由 Gradle 提供。应用代码、资源和清单重新编译。
+
+### 1.1.1-preview.2
+
+预览版 2 的 versionCode 为 26。保留正式版的包名、版本和签名配置。由于当前构建环境没有预览版 1 的调试私钥，本版使用新的调试证书和独立包名。两版可共存，登录状态、设置和任务记录各自独立。
+
+云端构建使用与预览版 1 相同的 Next 提交，在单独的构建目录中按上述步骤编入 Kotlin 源文件、资源和混淆规则。七个非 AndroidX ARM64 原生库取自已发布的 [预览版 1 APK](https://raw.githubusercontent.com/HTTm1saka/Levia/refs/tags/android-arm64-1.1.1-preview.1/Levia-1.1.1-preview.1-arm64.apk)，输入 APK 的 SHA-256 为 `87ea5cca7fd00ab1990c96af4fc77d0465ae834df05c717d825cd0a032226643`。使用 JDK 17、Android SDK 37.0、Build Tools 36.0.0 执行 `bash gradlew -Ppreview :shared:jvmTest :androidApp:assembleDebug`。

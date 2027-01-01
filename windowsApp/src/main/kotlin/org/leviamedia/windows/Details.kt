@@ -66,11 +66,14 @@ fun Details(workspace: Workspace, panel: Panel, strings: Strings) {
                     item { Text(strings[Label.NO_CLEAN]) }
                 if (media.type.kind == MediaKind.UNKNOWN) item { Text(strings[Label.UNKNOWN]) }
                 item { FormatSettings(panel, workspace, strings) }
-                if (options.output(media) == OutputFormat.GIF) item { GifSettings(options, workspace, strings) }
+                if (options.output(media) == OutputFormat.GIF) item {
+                    org.leviamedia.ui.GifEditor(panel.gifDraft ?: GifDraft(options.gif), strings, workspace::editGif)
+                }
                 item {
                     val format = options.previewFormat(media)
                     val title = if (format == OutputFormat.SOURCE) strings[Label.AUTO] else format.title
-                    Command(strings[Label.ADD] + " · " + title, true) { workspace.submit() }
+                    Command(strings[Label.ADD] + " · " + title, true, enabled = options.output(media) != OutputFormat.GIF ||
+                        panel.gifDraft == null || panel.gifDraft?.value != null) { workspace.submit() }
                 }
                 item { Text(strings[if (media.subtitles.isEmpty()) Label.NO_SUBS else Label.SUBTITLES]) }
                 if (media.subtitles.isNotEmpty()) item {
@@ -105,35 +108,16 @@ fun FormatSettings(panel: Panel, workspace: Workspace, strings: Strings) {
                 }
             }
         }
+        if (panel.item?.let { options.output(it) } == OutputFormat.GIF) {
+            Command(strings[Label.KEEP], options.gif.keepSource) {
+                workspace.options(options.copy(gif = options.gif.copy(keepSource = !options.gif.keepSource)))
+            }
+        }
         Text(strings[Label.QUALITY])
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (quality in Quality.entries) Command(strings[quality.label], options.quality == quality) {
                 workspace.options(options.withQuality(quality))
             }
         }
-    }
-}
-
-@Composable
-fun GifSettings(options: DownloadOptions, workspace: Workspace, strings: Strings) {
-    val gif = options.gif
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (workspace.panel.value.selection != null) {
-            Command(strings[Label.KEEP], gif.keepSource) { workspace.options(options.copy(gif = gif.copy(keepSource = !gif.keepSource))) }
-        }
-        Choice(strings[Label.SIZE], listOf(null, 320, 480, 720, 1080), gif.width, strings) {
-            workspace.options(options.copy(gif = gif.copy(width = it)))
-        }
-        Choice(strings[Label.FPS], listOf(null, 10, 15, 24, 30), gif.fps, strings) {
-            workspace.options(options.copy(gif = gif.copy(fps = it)))
-        }
-    }
-}
-
-@Composable
-private fun Choice(title: String, values: List<Int?>, value: Int?, strings: Strings, change: (Int?) -> Unit) {
-    Text(title)
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        values.forEach { option -> Command(option?.toString() ?: strings[Label.AUTO], value == option) { change(option) } }
     }
 }

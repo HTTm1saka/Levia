@@ -17,6 +17,7 @@ fun EngineForm(workspace: Workspace, strings: Strings) {
     var input by remember(saved) { mutableStateOf(saved.preview()) }
     var rejected by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        org.leviamedia.ui.GifDefaults(workspace, strings)
         val audio by workspace.audio.collectAsState()
         Text(strings[Label.AUDIO_SETTINGS])
         Text(strings[Label.AUDIO_NOTE])
