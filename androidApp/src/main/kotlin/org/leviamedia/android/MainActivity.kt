@@ -14,6 +14,9 @@ import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -21,8 +24,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -143,7 +151,6 @@ class MainActivity : ComponentActivity() {
                                 Text(strings[Label.NOTIFY])
                             }
                         }
-                        TextButton({ current.navigate(Label.ABOUT) }) { Text(strings[Label.ABOUT]) }
                     }
                 }
             }
@@ -171,6 +178,7 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
                 .onFailure { workspace.problem(FailureCode.INTERRUPTED) }
         }
     }
+    val colors = MaterialTheme.colorScheme
     Scaffold(topBar = {
         if (newer != null && panel.page != Label.ABOUT && panel.page != Label.HOME) {
             TextButton({ workspace.navigate(Label.ABOUT) }, Modifier.fillMaxWidth().statusBarsPadding()) {
@@ -178,10 +186,48 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
             }
         }
     }, bottomBar = {
-        NavigationBar {
-            navigation.forEach { page ->
-                NavigationBarItem(panel.page == page, onClick = { workspace.navigate(page) },
-                    icon = { NavigationSymbol(page) }, label = { Text(strings[page]) })
+        val backdrop by animateColorAsState(
+            if (panel.page == Label.HOME) colors.recentSheetColor else colors.background,
+            label = "navigationBackdrop",
+        )
+        Box(Modifier.fillMaxWidth().background(backdrop).windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
+            .padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 12.dp),
+            contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
+                val fontScale = LocalDensity.current.fontScale
+                val wideLabels = strings[Label.TASKS] == Label.TASKS.en
+                val inlineWidth = 60.dp + (if (wideLabels) 76.dp else 34.dp) * fontScale
+                val position = if (maxWidth / navigation.size >= inlineWidth)
+                    NavigationItemIconPosition.Start else NavigationItemIconPosition.Top
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 6.dp,
+                ) {
+                    ShortNavigationBar(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        windowInsets = WindowInsets(0),
+                    ) {
+                        navigation.forEach { page ->
+                            val selected = panel.page == page
+                            ShortNavigationBarItem(
+                                selected = selected,
+                                onClick = { workspace.navigate(page) },
+                                iconPosition = position,
+                                icon = {
+                                    val scale by animateFloatAsState(
+                                        if (selected) 1.08f else 0.92f,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                    )
+                                    NavigationSymbol(page, Modifier.scale(scale))
+                                },
+                                label = {
+                                    Text(strings[page], fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }) { inset ->
@@ -303,12 +349,17 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, sh
 }
 
 @Composable
-internal fun NavigationSymbol(page: Label) {
+internal fun NavigationSymbol(page: Label, modifier: Modifier = Modifier) {
     val ink = LocalContentColor.current
-    Canvas(Modifier.size(24.dp)) {
+    Canvas(modifier.size(24.dp)) {
         fun point(x: Int, y: Int) = Offset(size.width * x / 24, size.height * y / 24)
-        fun line(x: Int, y: Int, endX: Int, endY: Int) = drawLine(ink, point(x,y), point(endX,endY), 2.dp.toPx())
+        fun line(x: Int, y: Int, endX: Int, endY: Int) = drawLine(ink, point(x,y), point(endX,endY), 2.dp.toPx(), cap = StrokeCap.Round)
         when (page) {
+            Label.ABOUT -> {
+                drawCircle(ink, radius = 9.dp.toPx(), style = Stroke(2.dp.toPx()))
+                drawCircle(ink, radius = 1.25.dp.toPx(), center = point(12,8))
+                line(12,12,12,16)
+            }
             Label.HOME -> {
                 line(2,11,12,3)
                 line(12,3,22,11)
@@ -323,7 +374,7 @@ internal fun NavigationSymbol(page: Label) {
                 line(3,21,21,21)
             }
             Label.HISTORY -> {
-                drawCircle(ink, radius = 9.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                drawCircle(ink, radius = 9.dp.toPx(), style = Stroke(2.dp.toPx()))
                 line(12,6,12,12)
                 line(12,12,17,15)
             }

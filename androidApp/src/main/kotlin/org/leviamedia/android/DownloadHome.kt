@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -101,17 +103,18 @@ internal fun DownloadHome(
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             if (!imeOpen || height >= 300.dp) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    TextButton(onClick = { workspace.navigate(Label.ABOUT) }) {
-                        Column {
-                            Text(strings[Label.ABOUT_UPDATES])
-                            if (newVersion != null) Text(strings[Label.NEW_VERSION] + " " + newVersion,
-                                style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
+                Text(strings.appName, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (shared) TextButton(onClick = close) { Text(strings[Label.CANCEL]) }
                 TextButton(onClick = { workspace.navigate(Label.SETTINGS) }) { Text(strings[Label.SETTINGS]) }
+                val description = if (newVersion == null) strings[Label.ABOUT_UPDATES]
+                    else strings[Label.ABOUT_UPDATES] + ", " + strings[Label.NEW_VERSION] + " " + newVersion
+                IconButton(onClick = { workspace.navigate(Label.ABOUT) },
+                    modifier = Modifier.semantics { contentDescription = description }) {
+                    BadgedBox(badge = { if (newVersion != null) Badge() }) {
+                        NavigationSymbol(Label.ABOUT)
+                    }
+                }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 10.dp),
@@ -178,10 +181,14 @@ internal fun DownloadHome(
             Spacer(Modifier.height(68.dp))
         }
         val limit = minOf(LocalConfiguration.current.screenHeightDp.dp * .70f, (height - 60.dp).coerceAtLeast(68.dp))
-        RecentSheet(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth(),
+        RecentSheet(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             limit, workspace, strings, recent, panel.configuring, imeOpen, row)
     }
 }
+
+// The sheet and the area behind the floating tabs share one continuous background.
+internal val ColorScheme.recentSheetColor
+    get() = primaryContainer.copy(alpha = 0.48f).compositeOver(surface)
 
 @Composable
 private fun RecentSheet(
@@ -266,11 +273,10 @@ private fun RecentSheet(
     }
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier.padding(horizontal = 12.dp).height(peek + (limit - peek) * (if (imeOpen) 0f else fraction)),
-        color = colors.surfaceContainer, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        shadowElevation = 6.dp * fraction,
+        modifier.height(peek + (limit - peek) * (if (imeOpen) 0f else fraction)),
+        color = colors.recentSheetColor, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     ) {
-        Column {
+        Column(Modifier.wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().height(peek)
                 .draggable(rememberDraggableState { move(it) }, Orientation.Vertical,
                     onDragStopped = { finishDrag() })

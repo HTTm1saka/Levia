@@ -91,6 +91,20 @@ class DeviceTest {
         error("Home control unavailable $seen")
     }
 
+    @Test fun homeInfoButtonOpensAbout() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val info = waitForHomeNode { node ->
+                val description = node.contentDescription?.toString().orEmpty()
+                description.startsWith(Label.ABOUT_UPDATES.zh) ||
+                    description.startsWith(Label.ABOUT_UPDATES.en)
+            }
+            // With an update badge, Compose exposes the description under the clickable button.
+            val button = if (info.isClickable) info else requireNotNull(info.parent)
+            assertTrue(button.performAction(AccessibilityAction.ACTION_CLICK.id))
+            waitForHomeNode { node -> node.text?.toString() in setOf(Label.ABOUT.zh, Label.ABOUT.en) }
+        }
+    }
+
     @Test fun recentSheetTouchesImeAndWaitsToExpand() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             // The arrow label changes at animation start. During motion the header
