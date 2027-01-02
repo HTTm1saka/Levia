@@ -6,27 +6,27 @@
 Local processing · No ads · No telemetry · No account required</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.5"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.6"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## Download Levia 1.1.5
+## Download Levia 1.1.6
 
-**Android users upgrading from 0.2.8 or earlier must back up, uninstall, then reinstall.** The new release certificate prevents in-place updates from debug-signed builds. Save important files outside the app and note your settings first. Uninstalling clears private app data, including login sessions.
+**If you have the official Android 1.1.5 release, install 1.1.6 directly over it.** Levia has used the same release certificate since 1.0.0. Builds from 0.2.8 or earlier use an incompatible debug signature and cannot; back up important files and settings outside the app, then uninstall and reinstall. Uninstalling clears private app data, including login sessions.
 
 | System | Installer | Signing |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.5/Levia-1.1.5-arm64.apk) | Release certificate, version code 29 |
-| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.5/Levia-1.1.5-windows-x64.msi) | Unsigned. Windows may display a security warning. |
+| Android 12+ · ARM64 | [Download APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.6/Levia-1.1.6-arm64.apk) | Release certificate, version code 30 |
+| Windows 10 22H2+ · x64 | [Download MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.6/Levia-1.1.6-windows-x64.msi) | Unsigned. Windows may display a security warning. |
 
-[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.1.5/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.5)
+[SHA-256 checksums](https://github.com/HTTm1saka/Levia/releases/download/v1.1.6/SHA256SUMS.txt) · [Release notes and source](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.6)
 
-**What's new:** Android has a redesigned Home and bottom navigation: the top bar shows Levia, Settings and an info button, while the bottom bar floats over a recent-downloads sheet that shares its continuous backdrop. The Home info button shows a badge when an update is available. The Android installer is smaller: the bundled yt-dlp is stored compressed and restored automatically on first launch or upgrade, and unused wrapper APIs are no longer kept. Windows is rebuilt with the matching version number and has no feature changes.
+**What's new:** On Android, returning to Home slides the recent downloads panel out from the bottom edge, with the bottom bar floating above the panel. Settings moves to the fourth item in the bottom bar. When space is limited, only the selected item shows its label. Holding a button slightly shrinks its icon and shows a rounded highlight. The Home info button still notifies of new versions. Android continues to shrink code, resources and the bundled download engine. The ARM64 APK in this release is exactly 20,153,604 bytes. Windows updates its version number with no feature changes.
 
-**Upgrade steps:** Stable releases from 1.0.0 onward can install over an existing version. Android users on 0.2.8 or earlier must back up important files and settings first, then uninstall and reinstall; uninstalling clears private data, including login sessions. On Windows, exit the old version from the tray before installing the new MSI. Data from standalone preview builds will not migrate. Verify the installers against SHA256SUMS.txt.
+**Upgrade steps:** Stable releases from 1.0.0 onward can install over an existing version. Android users on 0.2.8 or earlier must back up important files and settings first, then uninstall and reinstall; uninstalling clears private data, including login sessions. On Windows, exit the old version from the tray before installing the new MSI. Preview 2 can coexist with the stable release, and data does not migrate automatically. Verify the installers against SHA256SUMS.txt before installing.
 
 While running, Android and Windows check daily for stable Levia releases and automatically update yt-dlp (including EJS). On Android, open About & updates from the info button at the top right of Home; on Windows, use Settings → About Levia to disable either check, run it manually or restore the bundled engine. Open the update notice to download the installer in your browser and confirm installation. A browser link to the latest stable release is also available when a check is rate limited or fails. Python, the JS runtime and FFmpeg / FFprobe ship with Levia.
 

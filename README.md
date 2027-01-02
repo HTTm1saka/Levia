@@ -6,27 +6,27 @@
 本地处理 · 无广告 · 零遥测 · 无需注册</p>
 
 <p align="center">
-  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.5"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
+  <a href="https://github.com/HTTm1saka/Levia/releases/tag/v1.1.6"><img src="https://img.shields.io/github/v/release/HTTm1saka/Levia?label=Release&color=3b82f6" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Android%2012%2B%20%7C%20Windows%20x64-10b981" alt="Platform">
   <img src="https://img.shields.io/badge/Core-Kotlin%20%2B%20yt--dlp%20%2B%20FFmpeg-7c3aed" alt="Kotlin, yt-dlp, FFmpeg">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/HTTm1saka/Levia?color=f59e0b" alt="License"></a>
   <a href="https://github.com/HTTm1saka/Levia/stargazers"><img src="https://img.shields.io/github/stars/HTTm1saka/Levia?style=social" alt="Stars"></a>
 </p>
 
-## 下载 Levia 1.1.5
+## 下载 Levia 1.1.6
 
-**Android 0.2.8 及更早版本用户请先备份，再卸载重装。** 1.0.0 启用正式签名，无法覆盖安装 0.2.8 及更早的调试签名版。请先将重要文件保存到应用目录之外，记下设置。卸载会清除应用私有数据，包括登录状态。
+**已安装 Android 1.1.5 正式版的用户可直接安装 1.1.6，无需卸载。** 本版沿用既有正式证书，1.0.0 及之后正式版均可直接覆盖安装。0.2.8 及更早版本使用不兼容的调试签名，无法覆盖；请先备份重要文件和设置到应用目录之外，再卸载重装。卸载会清除应用私有数据，包括登录状态。
 
 | 系统 | 安装包 | 签名 |
 | --- | --- | --- |
-| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.5/Levia-1.1.5-arm64.apk) | 正式证书签名，版本码 29 |
-| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.5/Levia-1.1.5-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
+| Android 12+ · ARM64 | [下载 APK](https://github.com/HTTm1saka/Levia/releases/download/v1.1.6/Levia-1.1.6-arm64.apk) | 正式证书签名，版本码 30 |
+| Windows 10 22H2+ · x64 | [下载 MSI](https://github.com/HTTm1saka/Levia/releases/download/v1.1.6/Levia-1.1.6-windows-x64.msi) | 未签名，Windows 可能显示安全提示 |
 
-[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.1.5/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.5)
+[校验 SHA-256](https://github.com/HTTm1saka/Levia/releases/download/v1.1.6/SHA256SUMS.txt) · [发行说明与源码](https://github.com/HTTm1saka/Levia/releases/tag/v1.1.6)
 
-**本次更新：** 重新设计 Android 首页与底部导航：顶部显示 Levia、设置与信息按钮，底部改为浮动导航；最近下载面板与底栏共用连续背景。带新版提示时，首页信息按钮显示角标。Android 安装包进一步减小：内置 yt-dlp 改为压缩存放，并在首次启动或升级时自动还原；同时移除封装库中未使用接口的保留规则。Windows 版同步更新版本号，功能不变。
+**本次更新：** Android 切回首页时，「最近下载」面板从屏幕底边滑出，底栏悬浮在面板上方。「设置」移到底栏第四项。空间不足时，只有选中项显示文字。按住按钮时，图标轻微缩小并显示圆角高亮。首页信息按钮仍会提示新版本。Android 继续压缩代码、资源和内置下载引擎。本版 ARM64 APK 的准确大小为 20,153,604 字节。Windows 同步更新版本号，功能不变。
 
-**升级步骤：** 1.0.0 起正式版可直接覆盖安装；Android 0.2.8 及更早版本请先备份重要文件和设置，再卸载重装（卸载会清除应用私有数据，包括登录状态）；Windows 升级前请从托盘退出旧版，再安装新 MSI。独立预览版的数据不会迁移。安装后可用 SHA256SUMS.txt 核对 SHA-256。
+**升级步骤：** 1.0.0 起正式版可直接覆盖安装；Android 0.2.8 及更早版本请先备份重要文件和设置，再卸载重装（卸载会清除应用私有数据，包括登录状态）；Windows 升级前请从托盘退出旧版，再安装新 MSI。预览版 2 与正式版可并存，数据不会自动迁移。安装前可用 SHA256SUMS.txt 核对安装包。
 
 Android 和 Windows 运行期间默认每天检查一次 Levia 正式版，并自动更新 yt-dlp（含 EJS）。Android 可从首页右上角的信息按钮进入「关于与更新」，Windows 可在「设置 → 关于 Levia」分别关闭、手动检查或恢复内置组件。发现应用新版时点击提示，在浏览器中下载安装包并自行确认安装。检查受限或失败时也可在浏览器中打开最新正式版页面。Python、JS 运行时和 FFmpeg / FFprobe 随应用更新。
 
