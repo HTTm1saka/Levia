@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,8 +86,8 @@ internal fun RecordCover(workspace: Workspace, state: TaskState, strings: String
 
 @Composable
 internal fun DownloadHome(
-    workspace: Workspace, panel: Panel, strings: Strings, recent: List<TaskState>, shared: Boolean,
-    close: () -> Unit, showLog: (LogText) -> Unit, newVersion: String?, row: @Composable (TaskState) -> Unit,
+    workspace: Workspace, panel: Panel, strings: Strings, shared: Boolean,
+    close: () -> Unit, showLog: (LogText) -> Unit, newVersion: String?,
 ) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -106,7 +107,6 @@ internal fun DownloadHome(
                 Text(strings.appName, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (shared) TextButton(onClick = close) { Text(strings[Label.CANCEL]) }
-                TextButton(onClick = { workspace.navigate(Label.SETTINGS) }) { Text(strings[Label.SETTINGS]) }
                 val description = if (newVersion == null) strings[Label.ABOUT_UPDATES]
                     else strings[Label.ABOUT_UPDATES] + ", " + strings[Label.NEW_VERSION] + " " + newVersion
                 IconButton(onClick = { workspace.navigate(Label.ABOUT) },
@@ -178,24 +178,22 @@ internal fun DownloadHome(
                     }) { Text(strings[Label.EXPORT_LOG]) }
                 }
             }
-            Spacer(Modifier.height(68.dp))
+            Spacer(Modifier.height(recentPeek))
         }
-        val limit = minOf(LocalConfiguration.current.screenHeightDp.dp * .70f, (height - 60.dp).coerceAtLeast(68.dp))
-        RecentSheet(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            limit, workspace, strings, recent, panel.configuring, imeOpen, row)
     }
 }
 
-// The sheet and the area behind the floating tabs share one continuous background.
-internal val ColorScheme.recentSheetColor
-    get() = primaryContainer.copy(alpha = 0.48f).compositeOver(surface)
+private val recentPeek = 68.dp
 
 @Composable
-private fun RecentSheet(
-    modifier: Modifier, limit: androidx.compose.ui.unit.Dp, workspace: Workspace, strings: Strings,
-    recent: List<TaskState>, configuring: Boolean, imeOpen: Boolean, row: @Composable (TaskState) -> Unit,
+internal fun RecentSheet(
+    barHeight: Dp, workspace: Workspace, strings: Strings, recent: List<TaskState>,
+    configuring: Boolean, row: @Composable (TaskState) -> Unit,
 ) {
-    val peek = 68.dp
+    val peek = recentPeek
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val limit = minOf(screenHeight * .70f, (screenHeight - barHeight - 60.dp).coerceAtLeast(peek))
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val travel = with(LocalDensity.current) { (limit - peek).toPx().coerceAtLeast(1f) }
     // Only endpoints survive recreation. Drag progress belongs to the current gesture.
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -272,11 +270,15 @@ private fun RecentSheet(
         }
     }
     val colors = MaterialTheme.colorScheme
+    val bottom = WindowInsets.ime.union(WindowInsets(bottom = barHeight))
     Surface(
-        modifier.height(peek + (limit - peek) * (if (imeOpen) 0f else fraction)),
-        color = colors.recentSheetColor, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.primaryContainer.copy(alpha = 0.48f).compositeOver(colors.surface),
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     ) {
-        Column(Modifier.wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()) {
+        // Keep the sheet's surface at the screen edge. Only its contents avoid the tabs and IME.
+        Column(Modifier.windowInsetsPadding(bottom).height(peek + (limit - peek) * (if (imeOpen) 0f else fraction))
+            .wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().height(peek)
                 .draggable(rememberDraggableState { move(it) }, Orientation.Vertical,
                     onDragStopped = { finishDrag() })

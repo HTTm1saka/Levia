@@ -5,9 +5,10 @@
 自 `v0.2.1` 起，后续公开发布一律使用正式版，不再发布 Beta 或其他预发布版本。客户端会过滤预发布标签和标题，仅将 GitHub Release 标为 Latest 仍可能导致用户查不到更新。旧交接记录中的 Beta 命名仅供历史核对。
 
 1. 双端统一使用递增的三段式版本号 `X.Y.Z`，同步更新 `gradle.properties` 中的 `leviaVersion` 并递增 Android `versionCode`。
-2. GitHub 标签使用 `vX.Y.Z`，标题使用 `Levia X.Y.Z` 加更新摘要。正式发布时关闭 Draft 和 Pre-release，设为 Latest。
-3. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
-4. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
+2. **发布前先压缩应用体积。** Android 用 `:androidApp:assembleRelease` 构建，确认已启用 R8 代码压缩、资源裁剪和 `compactEngine` 引擎压缩。按[正式签名流程](RELEASE.md#100-起的本地签名)签名后，对待上传的 ARM64 APK 运行 `python scripts/check-apk-size.py <APK 路径>`。APK 上限为 21,000,000 字节，首次启动后可计文件的估算上限为 100,000,000 字节。超限时先优化、重新构建并复检，通过后再上传。记录 APK 和 Windows MSI 的实际大小，与上一正式版比较。
+3. GitHub 标签使用 `vX.Y.Z`，标题使用 `Levia X.Y.Z` 加更新摘要。正式发布时关闭 Draft 和 Pre-release，设为 Latest。
+4. 每个平台各上传一个安装包，分别命名为 `Levia-X.Y.Z-arm64.apk` 和 `Levia-X.Y.Z-windows-x64.msi`。更新检查会排除文件名含 `debug` 或 `test` 的附件。同步上传 `SHA256SUMS.txt`，更新 README 中英文下载链接，并如实说明签名状态。
+5. 发布后用 GitHub 实际返回的发布数据验证双端更新检查。旧版应识别新版本并取得对应安装包链接，当前版应显示已是最新。回下载两个安装包并核对 SHA-256。
 
 ## 0.2.6 · 2026-12-26 · Android 网页登录 B 站与最近下载手势
 

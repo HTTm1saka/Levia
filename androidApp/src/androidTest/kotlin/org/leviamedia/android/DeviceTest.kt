@@ -91,6 +91,27 @@ class DeviceTest {
         error("Home control unavailable $seen")
     }
 
+    @Test fun bottomTabsOpenSettingsAndReturnHome() {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            fun tab(label: Label) = waitForHomeNode { node ->
+                val names = setOf(label.zh, label.en)
+                node.isClickable && findNode(node) {
+                    it.text?.toString() in names || it.contentDescription?.toString() in names
+                } != null
+            }
+            waitForHomeNode { it.text?.toString() in setOf(Label.RECENT.zh, Label.RECENT.en) }
+            val history = tab(Label.HISTORY)
+            val settings = tab(Label.SETTINGS)
+            val historyBounds = android.graphics.Rect().also { history.getBoundsInScreen(it) }
+            val settingsBounds = android.graphics.Rect().also { settings.getBoundsInScreen(it) }
+            assertEquals(historyBounds.centerY(), settingsBounds.centerY())
+            assertTrue(settings.performAction(AccessibilityAction.ACTION_CLICK.id))
+            waitForHomeNode { it.text?.toString() in setOf(Label.APPEARANCE.zh, Label.APPEARANCE.en) }
+            activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitForHomeNode { node -> node.text?.toString() in setOf(Label.RECENT.zh, Label.RECENT.en) }
+        }
+    }
+
     @Test fun homeInfoButtonOpensAbout() {
         ActivityScenario.launch(MainActivity::class.java).use {
             val info = waitForHomeNode { node ->

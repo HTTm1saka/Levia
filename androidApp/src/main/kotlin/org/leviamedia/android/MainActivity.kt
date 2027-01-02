@@ -14,8 +14,18 @@ import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -28,7 +38,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -169,7 +183,6 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
     val tasks by workspace.queue.states.collectAsState()
     DisposableEffect(workspace) { onDispose { workspace.cancelPreview() } }
     val context = LocalContext.current
-    val navigation = listOf(Label.HOME, Label.TASKS, Label.HISTORY)
     BackHandler(panel.page != Label.HOME) { workspace.navigate(Label.HOME) }
     val active = tasks.any { it.stage.isActive }
     LaunchedEffect(active) {
@@ -178,7 +191,6 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
                 .onFailure { workspace.problem(FailureCode.INTERRUPTED) }
         }
     }
-    val colors = MaterialTheme.colorScheme
     Scaffold(topBar = {
         if (newer != null && panel.page != Label.ABOUT && panel.page != Label.HOME) {
             TextButton({ workspace.navigate(Label.ABOUT) }, Modifier.fillMaxWidth().statusBarsPadding()) {
@@ -186,82 +198,48 @@ private fun LeviaApp(workspace: Workspace, strings: Strings, shared: Boolean, cl
             }
         }
     }, bottomBar = {
-        val backdrop by animateColorAsState(
-            if (panel.page == Label.HOME) colors.recentSheetColor else colors.background,
-            label = "navigationBackdrop",
-        )
-        Box(Modifier.fillMaxWidth().background(backdrop).windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
-            .padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 12.dp),
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
+            .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center) {
-            BoxWithConstraints(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
-                val fontScale = LocalDensity.current.fontScale
-                val wideLabels = strings[Label.TASKS] == Label.TASKS.en
-                val inlineWidth = 60.dp + (if (wideLabels) 76.dp else 34.dp) * fontScale
-                val position = if (maxWidth / navigation.size >= inlineWidth)
-                    NavigationItemIconPosition.Start else NavigationItemIconPosition.Top
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 6.dp,
-                ) {
-                    ShortNavigationBar(
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        windowInsets = WindowInsets(0),
-                    ) {
-                        navigation.forEach { page ->
-                            val selected = panel.page == page
-                            ShortNavigationBarItem(
-                                selected = selected,
-                                onClick = { workspace.navigate(page) },
-                                iconPosition = position,
-                                icon = {
-                                    val scale by animateFloatAsState(
-                                        if (selected) 1.08f else 0.92f,
-                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                                    )
-                                    NavigationSymbol(page, Modifier.scale(scale))
-                                },
-                                label = {
-                                    Text(strings[page], fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            PageNavigation(panel.page, strings, workspace::navigate)
         }
     }) { inset ->
-        // The navigation bar stays behind the IME. Only the uncovered part of the
-        // animated IME inset can add to Scaffold's bottom padding.
-        AnimatedContent(panel.page, Modifier.padding(inset).consumeWindowInsets(inset).imePadding()) { page ->
-            val visible = tasks.forPage(page)
-            if (page == Label.HOME) {
-                DownloadHome(workspace, panel, strings, visible, shared, close, showLog, newer?.tag) { state ->
-                    TaskRow(workspace, state, strings, showLog)
+        Box(Modifier.fillMaxSize()) {
+            AnimatedContent(panel.page, Modifier.padding(inset).consumeWindowInsets(inset).imePadding(),
+                transitionSpec = { fadeIn() togetherWith fadeOut() }) { page ->
+                val visible = tasks.forPage(page)
+                if (page == Label.HOME) {
+                    DownloadHome(workspace, panel, strings, shared, close, showLog, newer?.tag)
+                    return@AnimatedContent
                 }
-                return@AnimatedContent
-            }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(strings[page], Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-                        if (page != Label.SETTINGS) TextButton(onClick = { workspace.navigate(Label.SETTINGS) }) {
-                            Text(strings[Label.SETTINGS])
-                        }
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Text(strings[page], style = MaterialTheme.typography.headlineLarge)
+                    }
+                    panel.problem?.let { problem -> item { Text(strings.error(problem), color = MaterialTheme.colorScheme.error) } }
+                    when (page) {
+                        Label.ABOUT -> item { About(workspace, strings) }
+                        Label.SETTINGS -> item { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = settings) }
+                        else -> Unit
+                    }
+                    if (page in listOf(Label.TASKS, Label.HISTORY) && visible.isEmpty()) {
+                        item { Text(strings[Label.EMPTY]) }
+                    }
+                    items(visible, key = { it.spec.id }) { state ->
+                        TaskRow(workspace, state, strings, showLog, Modifier.animateItem())
                     }
                 }
-                panel.problem?.let { problem -> item { Text(strings.error(problem), color = MaterialTheme.colorScheme.error) } }
-                when (page) {
-                    Label.ABOUT -> item { About(workspace, strings) }
-                    Label.SETTINGS -> item { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = settings) }
-                    else -> Unit
-                }
-                if (page in listOf(Label.TASKS, Label.HISTORY) && visible.isEmpty()) {
-                    item { Text(strings[Label.EMPTY]) }
-                }
-                items(visible, key = { it.spec.id }) { state ->
-                    TaskRow(workspace, state, strings, showLog, Modifier.animateItem())
+            }
+            // Slide the entire sheet behind the floating tabs, including the system navigation inset.
+            AnimatedVisibility(
+                visible = panel.page == Label.HOME,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(320)) { it },
+                exit = slideOutVertically(tween(240)) { it },
+            ) {
+                RecentSheet(inset.calculateBottomPadding(), workspace, strings, tasks.forPage(Label.HOME), panel.configuring) {
+                    TaskRow(workspace, it, strings, showLog)
                 }
             }
         }
@@ -349,6 +327,64 @@ private fun TaskRow(workspace: Workspace, state: TaskState, strings: Strings, sh
 }
 
 @Composable
+private fun PageNavigation(current: Label, strings: Strings, navigate: (Label) -> Unit) {
+    val pages = listOf(Label.HOME, Label.TASKS, Label.HISTORY, Label.SETTINGS)
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val longestLabel = pages.maxOf {
+        measurer.measure(strings[it], style.copy(fontWeight = FontWeight.Bold), maxLines = 1).size.width
+    }
+    val inlineWidth = with(density) { longestLabel.toDp() } + 24.dp + 6.dp + 20.dp
+    Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 6.dp) {
+        BoxWithConstraints(Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(4.dp)) {
+            val compact = maxWidth / pages.size < inlineWidth
+            val iconWidth = minOf(56.dp, ((maxWidth - inlineWidth) / (pages.size - 1)).coerceAtLeast(48.dp))
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                pages.forEach { page ->
+                    val selected = current == page
+                    val showLabel = selected || !compact
+                    val title = strings[page]
+                    val width = if (showLabel) Modifier.weight(1f) else Modifier.width(iconWidth)
+                    val interaction = remember(page) { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        if (pressed) 0.86f else if (selected) 1.08f else 0.92f,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    )
+                    Box(width.height(56.dp).selectable(
+                        selected = selected, role = Role.Tab, interactionSource = interaction, indication = null,
+                        onClick = { if (!selected) navigate(page) },
+                    ),
+                        contentAlignment = Alignment.Center) {
+                        val ink = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+                        CompositionLocalProvider(LocalContentColor provides ink) {
+                            val highlight = when {
+                                selected -> colors.secondaryContainer
+                                pressed -> colors.primary.copy(alpha = 0.08f)
+                                else -> androidx.compose.ui.graphics.Color.Transparent
+                            }
+                            Row(Modifier.height(40.dp).background(highlight, CircleShape).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                NavigationSymbol(page, Modifier.scale(scale).semantics {
+                                    if (!showLabel) contentDescription = title
+                                })
+                                if (showLabel) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(title, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun NavigationSymbol(page: Label, modifier: Modifier = Modifier) {
     val ink = LocalContentColor.current
     Canvas(modifier.size(24.dp)) {
@@ -372,6 +408,14 @@ internal fun NavigationSymbol(page: Label, modifier: Modifier = Modifier) {
                 line(6,10,12,16)
                 line(12,16,18,10)
                 line(3,21,21,21)
+            }
+            Label.SETTINGS -> {
+                line(3,7,5,7)
+                line(13,7,21,7)
+                drawCircle(ink, 3.dp.toPx(), point(9,7), style = Stroke(2.dp.toPx()))
+                line(3,17,11,17)
+                line(19,17,21,17)
+                drawCircle(ink, 3.dp.toPx(), point(15,17), style = Stroke(2.dp.toPx()))
             }
             Label.HISTORY -> {
                 drawCircle(ink, radius = 9.dp.toPx(), style = Stroke(2.dp.toPx()))
